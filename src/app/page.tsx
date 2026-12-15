@@ -1,5 +1,4 @@
-import { getServerSession } from "next-auth";
-
+import { auth } from "@/lib/auth";
 import { fetchBooks } from "@/lib/data";
 import { getBookCover } from "@/lib/getBookCover";
 
@@ -12,7 +11,7 @@ import Notification from "./components/notification";
 import UpNext from "./components/up-next";
 
 export default async function Home() {
-  const session = await getServerSession();
+  const session = await auth();
 
   const books = session ? await fetchBooks() : [];
   const booksWithCovers = session
