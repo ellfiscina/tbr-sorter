@@ -38,7 +38,7 @@ export async function createBook(
         ${title},
         ${author},
         ${isbn || null},
-        (SELECT COALESCE(MAX("order"), 0) + 1 FROM book)
+        (SELECT COALESCE(MAX("order"), 0) + 1 FROM book WHERE user_id = ${session.user.id})
       )
       RETURNING *`;
 
@@ -56,7 +56,7 @@ export async function deleteBook(id: string) {
   try {
     await sql`
       DELETE FROM book
-      WHERE id = ${id}`;
+      WHERE id = ${id} AND user_id = ${session.user.id}`;
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to delete book.');
@@ -71,7 +71,7 @@ export async function updateBookOrder(bookId: string, newOrder: number) {
     await sql`
       UPDATE book
       SET "order" = ${newOrder}
-      WHERE id = ${bookId}`;
+      WHERE id = ${bookId} AND user_id = ${session.user.id}`;
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to update book order.');
@@ -88,7 +88,7 @@ export async function updateBooksOrder(books: { id: string; order: number }[]) {
         await sql`
           UPDATE book
           SET "order" = ${book.order}
-          WHERE id = ${book.id}`;
+          WHERE id = ${book.id} AND user_id = ${session.user.id}`;
       }
     });
   } catch (error) {

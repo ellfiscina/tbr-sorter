@@ -9,6 +9,13 @@ import BookItem from './book-item';
 
 const BookList = ({ initialBooks }: { initialBooks: Book[] }) => {
   const [books, setBooks] = useState(initialBooks);
+  const [prevInitialBooks, setPrevInitialBooks] = useState(initialBooks);
+
+  // Pick up fresh server data (after add/delete/reorder triggers refresh()).
+  if (initialBooks !== prevInitialBooks) {
+    setPrevInitialBooks(initialBooks);
+    setBooks(initialBooks);
+  }
 
   const [pendingReorder, setPendingReorder] = useState<{
     dragIndex: number;
@@ -23,9 +30,13 @@ const BookList = ({ initialBooks }: { initialBooks: Book[] }) => {
     const start = Math.min(dragIndex, hoverIndex);
     const end = Math.max(dragIndex, hoverIndex);
 
-    const updates = books.slice(start, end + 1).map((book, i) => ({
+    // Reuse the order values already held by this range, so the new
+    // positions never collide with the up-next book or books outside it.
+    const affected = books.slice(start, end + 1);
+    const orders = affected.map(book => book.order).sort((a, b) => a - b);
+    const updates = affected.map((book, i) => ({
       ...book,
-      order: start + i,
+      order: orders[i],
     }));
 
     reorderBooks(updates);
