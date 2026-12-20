@@ -1,10 +1,50 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Book } from '@/lib/types';
 
+import BookDragLayer from './book-drag-layer';
 import BookItem from './book-item';
+
+// Slides rows from their old position to their new one whenever the order
+// changes (dragging past a book, or changing the sort), instead of jumping.
+// FLIP: measure where each row was, let React move it, then animate the
+// difference back to zero.
+function useSlideOnReorder(order: string) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const positions = useRef(new Map<string, number>());
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+
+    const rows = list.querySelectorAll<HTMLElement>('[data-book-id]');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const next = new Map<string, number>();
+
+    rows.forEach((row) => {
+      // Measure without any slide still running.
+      row.style.transition = 'none';
+      row.style.transform = '';
+      const top = row.getBoundingClientRect().top;
+      next.set(row.dataset.bookId!, top);
+
+      const before = positions.current.get(row.dataset.bookId!);
+      if (before === undefined || reduceMotion || before === top) return;
+
+      row.style.transform = `translateY(${before - top}px)`;
+      // Force the browser to apply the start position before animating.
+      void row.offsetHeight;
+      row.style.transition = 'transform 200ms cubic-bezier(0.2, 0, 0, 1)';
+      row.style.transform = '';
+    });
+
+    positions.current = next;
+  }, [order]);
+
+  return listRef;
+}
 
 interface BookListProps {
   initialBooks: Book[];
@@ -65,8 +105,12 @@ const BookList = ({ initialBooks, canDrag, onReorder }: BookListProps) => {
     setPrevInitialBooks(initialBooks);
   }, [isDragging, hasUnsavedMove, books, initialBooks, onReorder]);
 
+  const listRef = useSlideOnReorder(books.map((book) => book.id).join(','));
+
   return (
-    <div className="space-y-3" role="list" aria-label="Reading queue">
+    <>
+    <BookDragLayer />
+    <div ref={listRef} className="space-y-3" role="list" aria-label="Reading queue">
       {books.map((book, index) => (
         <BookItem
           key={book.id}
@@ -80,6 +124,7 @@ const BookList = ({ initialBooks, canDrag, onReorder }: BookListProps) => {
         />
       ))}
     </div>
+    </>
   );
 };
 
