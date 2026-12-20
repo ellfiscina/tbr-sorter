@@ -4,10 +4,11 @@ import { refresh } from 'next/cache';
 
 import { auth } from './auth';
 import { isAllowedCoverUrl, isLookupCover } from './coverSources';
-import { createBook, deleteBook, fetchBook, fetchIsbns, updateBook, updateBooksOrder } from './data';
+import { createBook, deleteBook, fetchBook, fetchIsbns, restoreBook, updateBook, updateBooksOrder } from './data';
 import { AuthorCache, getBookDetails, IsbnLookup, lookupBookByIsbn } from './getBookDetails';
 import { isValidIsbn, MAX_ISBN_BATCH, normalizeIsbn, splitIsbns } from './isbn';
 import { mapWithLimit } from './mapWithLimit';
+import { Book } from './types';
 
 export interface EditBookState {
   success: boolean | null;
@@ -221,9 +222,58 @@ export async function editBook(
   return { success: true };
 }
 
-export async function removeBook(id: string) {
-  await deleteBook(id);
-  refresh()
+// Returns the removed book, for Undo, or null if nothing was removed.
+export async function removeBook(id: string): Promise<Book | null> {
+  try {
+    const removed = await deleteBook(id);
+    refresh();
+    return removed;
+  } catch {
+    return null;
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const textOrNull = (value: unknown, max: number) =>
+  typeof value === 'string' && value.trim() && value.length <= max ? value : null;
+const intOrNull = (value: unknown, min: number, max: number) =>
+  Number.isInteger(value) && (value as number) >= min && (value as number) <= max
+    ? (value as number)
+    : null;
+
+// Undo for removeBook. The book comes back from the browser, so every field
+// is checked again: only this user's own book can be put back, and only
+// with values the app could have saved.
+export async function undoRemoveBook(book: Book): Promise<boolean> {
+  const title = textOrNull(book?.title, 500);
+  const author = textOrNull(book?.author, 500);
+  const order = intOrNull(book?.order, 0, 1_000_000);
+  if (typeof book?.id !== 'string' || !UUID.test(book.id) || !title || !author || order === null) {
+    return false;
+  }
+
+  const cover = typeof book.cover === 'string' && isAllowedCoverUrl(book.cover) ? book.cover : null;
+  const fetchedAt = book.details_fetched_at ? new Date(book.details_fetched_at) : null;
+
+  try {
+    const restored = await restoreBook({
+      id: book.id,
+      title,
+      author,
+      isbn: textOrNull(book.isbn, 40),
+      order,
+      pages: intOrNull(book.pages, 1, 99_999),
+      publishedYear: intOrNull(book.published_year, 1000, 9999),
+      language: textOrNull(book.language, 100),
+      cover,
+      inSeries: book.in_series === true,
+      detailsFetchedAt: fetchedAt && !Number.isNaN(fetchedAt.getTime()) ? fetchedAt : null,
+    });
+    if (restored) refresh();
+    return restored;
+  } catch {
+    return false;
+  }
 }
 
 export async function reorderBooks(books: { id: string; order: number }[]) {

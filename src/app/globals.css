@@ -49,6 +49,26 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Up Next, the sort and the queue. One column on phones; from 64rem Up Next
+   gets its own column beside the queue. */
+.queue-layout {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "sort" "next" "list";
+}
+
+@media (min-width: 64rem) {
+  .queue-layout {
+    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "next sort" "next list";
+    column-gap: 1.75rem;
+    row-gap: 0.75rem;
+    align-items: start;
+  }
+}
+
 /* The dragged book "lifts" off the list. */
 @keyframes lift {
   from {

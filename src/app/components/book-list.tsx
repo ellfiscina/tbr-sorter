@@ -110,7 +110,7 @@ const BookList = ({ initialBooks, canDrag, onReorder }: BookListProps) => {
   return (
     <>
     <BookDragLayer />
-    <div ref={listRef} className="space-y-3" role="list" aria-label="Reading queue">
+    <div ref={listRef} className="bg-white rounded-[1.25rem] shadow-sm" role="list" aria-label="Reading queue">
       {books.map((book, index) => (
         <BookItem
           key={book.id}

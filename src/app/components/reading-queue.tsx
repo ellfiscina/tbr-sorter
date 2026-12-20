@@ -9,7 +9,7 @@ import { Book } from '@/lib/types';
 import BookList from './book-list';
 import UpNext from './up-next';
 
-// Up Next plus the queue below it. The sort is display-only: it decides which
+// Up Next plus the queue: below it on phones, beside it on wide screens. The sort is display-only: it decides which
 // book shows as Up Next and the order below, but the saved order is never
 // changed by it. "My order" shows the saved order again.
 const ReadingQueue = ({ books }: { books: Book[] }) => {
@@ -32,50 +32,49 @@ const ReadingQueue = ({ books }: { books: Book[] }) => {
     [books]
   );
 
-  const sortControls = books.length > 1 && (
-    <div className="mb-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-      <label htmlFor="sort-books" className="text-sm text-gray-500">
-        Sort by
-      </label>
-      <select
-        id="sort-books"
-        value={sort}
-        onChange={(e) => setSort(e.target.value as SortOption)}
-        className="cursor-pointer px-3 py-2 bg-white text-sm text-gray-700 rounded-2xl border-2 border-primary focus:outline-none focus:ring-4 focus:ring-accent/30 focus:border-accent transition-all shadow-sm"
-      >
-        {SORT_OPTIONS.map(({ value, label }) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      {!isCustomOrder && (
-        <p className="w-full text-xs text-gray-500 text-right">
-          Choose &ldquo;My order&rdquo; to drag books again.
-        </p>
-      )}
-    </div>
+  const upNext = (
+    <UpNext books={books} nextBook={shownBooks[0]} onShowMyOrder={() => setSort('custom')} />
   );
 
-  return (
-    <>
-      <UpNext
-        books={books}
-        nextBook={shownBooks[0]}
-        onShowMyOrder={() => setSort('custom')}
-        controls={sortControls}
-      />
+  if (queue.length === 0) {
+    return <div className="bg-cream/50 p-4 sm:p-6">{upNext}</div>;
+  }
 
-      {queue.length > 0 && (
-        <div className="p-6 pt-0">
-          <BookList
-            initialBooks={queue}
-            canDrag={isCustomOrder}
-            onReorder={saveQueueOrder}
-          />
-        </div>
-      )}
-    </>
+  return (
+    <div className="queue-layout bg-cream/50 p-4 sm:p-6 lg:p-8">
+      <div className="[grid-area:sort] flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+        <h2 className="hidden lg:block mr-auto text-base font-semibold text-accent">
+          Queue · {queue.length} {queue.length === 1 ? 'book' : 'books'}
+        </h2>
+        <label htmlFor="sort-books" className="text-sm text-gray-500">
+          Sort by
+        </label>
+        <select
+          id="sort-books"
+          value={sort}
+          onChange={(e) => setSort(e.target.value as SortOption)}
+          className="cursor-pointer px-3 py-2 bg-white text-sm text-gray-700 rounded-2xl border-2 border-primary focus:outline-none focus:ring-4 focus:ring-accent/30 focus:border-accent transition-all shadow-sm"
+        >
+          {SORT_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {!isCustomOrder && (
+          <p className="w-full text-xs text-gray-500 text-right">
+            Choose &ldquo;My order&rdquo; to drag books again.
+          </p>
+        )}
+      </div>
+
+      {/* Stays in view beside a long queue on wide screens. */}
+      <div className="[grid-area:next] lg:sticky lg:top-6">{upNext}</div>
+
+      <div className="[grid-area:list]">
+        <BookList initialBooks={queue} canDrag={isCustomOrder} onReorder={saveQueueOrder} />
+      </div>
+    </div>
   );
 };
 

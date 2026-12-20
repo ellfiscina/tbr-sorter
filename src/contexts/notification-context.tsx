@@ -16,6 +16,13 @@ export interface Notification {
   message: string;
   type: NotificationType;
   duration?: number;
+  // A button in the toast, such as Undo.
+  action?: NotificationAction;
+}
+
+export interface NotificationAction {
+  label: string;
+  onClick: () => void;
 }
 
 interface NotificationContextType {
@@ -23,7 +30,8 @@ interface NotificationContextType {
   showNotification: (
     message: string,
     type?: NotificationType,
-    duration?: number
+    duration?: number,
+    action?: NotificationAction
   ) => void;
   clearNotification: () => void;
 }
@@ -59,7 +67,8 @@ const NotificationProvider = ({ children }: NotificationProviderProps) => {
     (
       message: string,
       type: NotificationType = 'info',
-      duration: number = 3000
+      duration: number = 3000,
+      action?: NotificationAction
     ) => {
 
       if (timeoutRef.current) {
@@ -74,6 +83,7 @@ const NotificationProvider = ({ children }: NotificationProviderProps) => {
         message,
         type,
         duration,
+        action,
       };
 
       setNotification(newNotification);
