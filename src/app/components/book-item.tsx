@@ -1,9 +1,10 @@
 'use client';
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { GripVertical, Trash2 } from "lucide-react";
 import { useDrag, useDrop } from "react-dnd";
+import { getEmptyImage } from "react-dnd-html5-backend";
 
 import { useBookDetails } from "@/contexts/book-details-context";
 import { useNotification } from "@/contexts/notification-context";
@@ -12,6 +13,7 @@ import { colors } from "@/lib/theme";
 import { Book } from "@/lib/types";
 
 import BookCover from "./book-cover";
+import { BookDragItem } from "./book-drag-layer";
 
 import type { Identifier } from 'dnd-core';
 
@@ -24,11 +26,6 @@ interface BookItemProps {
   onDragEnd: () => void;
   // False while the list is sorted for display: dragging would save that order.
   canDrag: boolean;
-}
-
-interface DragItem {
-  index: number;
-  type: 'book';
 }
 
 const BookItem = ({ book, index, totalBooks, moveBook, onDragStart, onDragEnd, canDrag } : BookItemProps) => {
@@ -44,7 +41,7 @@ const BookItem = ({ book, index, totalBooks, moveBook, onDragStart, onDragEnd, c
   }
 
   const [{ handlerId }, drop] = useDrop<
-  DragItem,
+  BookDragItem,
   void,
   { handlerId: Identifier | null }
 >({
@@ -68,14 +65,18 @@ const BookItem = ({ book, index, totalBooks, moveBook, onDragStart, onDragEnd, c
       return;
     }
 
+    // Where the row really sits, ignoring the slide it may still be playing
+    // (see useSlideOnReorder): measuring mid-slide swaps the wrong rows when
+    // the finger moves fast.
     const hoverBoundingRect = ref.current.getBoundingClientRect();
-    const hoverMiddleY =
-      (hoverBoundingRect.bottom - hoverBoundingRect.top) / 2;
+    const slideOffset = new DOMMatrixReadOnly(getComputedStyle(ref.current).transform).m42;
+    const hoverTop = hoverBoundingRect.top - slideOffset;
+    const hoverMiddleY = hoverBoundingRect.height / 2;
 
     const clientOffset = monitor.getClientOffset();
     if (!clientOffset) return;
 
-    const hoverClientY = clientOffset.y - hoverBoundingRect.top;
+    const hoverClientY = clientOffset.y - hoverTop;
 
     if (dragIndex < hoverIndex && hoverClientY < hoverMiddleY) {
       return;
@@ -93,26 +94,52 @@ const BookItem = ({ book, index, totalBooks, moveBook, onDragStart, onDragEnd, c
   const [{ isDragging }, drag, preview] = useDrag({
     type: 'book',
     canDrag,
-    item: () => {
+    item: (): BookDragItem => {
       onDragStart();
-      return { id: book.id, index };
+      // A short buzz on phones that support it (not iPhones), to signal that
+      // the hold turned into a drag.
+      navigator.vibrate?.(15);
+      const rect = ref.current?.getBoundingClientRect();
+      return {
+        id: book.id,
+        index,
+        book,
+        rect: {
+          left: rect?.left ?? 0,
+          top: rect?.top ?? 0,
+          width: rect?.width ?? 0,
+          height: rect?.height ?? 0,
+        },
+      };
     },
     end: () => onDragEnd(),
+    // By id: the row keeps showing as the placeholder while it moves through
+    // the list.
+    isDragging: (monitor) => monitor.getItem()?.id === book.id,
     collect: (monitor) => ({
       isDragging: monitor.isDragging(),
     }),
   });
 
-  preview(drop(ref));
+  // The lifted card (BookDragLayer) replaces the browser's ghost image.
+  useEffect(() => {
+    preview(getEmptyImage(), { captureDraggingState: true });
+  }, [preview]);
+
+  drop(ref);
   drag(dragRef);
 
   return (
     <div
       ref={ref}
       data-handler-id={handlerId}
+      data-book-id={book.id}
       style={{ touchAction: isDragging ? 'none' : 'pan-y' }}
-      className={`bg-white rounded-2xl shadow-md hover:shadow-lg mb-3 flex items-center p-4 transition-all focus-within:ring-2 focus-within:ring-primary ${
-        isDragging ? 'scale-95 opacity-80 shadow-xl' : 'opacity-100 scale-100'
+      className={`rounded-2xl mb-3 flex items-center p-4 transition-[box-shadow,background-color] focus-within:ring-2 focus-within:ring-primary ${
+        isDragging
+          ? // Placeholder: where the book will land. Content kept (invisible) for the height.
+            'bg-accent/10 outline-2 outline-dashed outline-accent shadow-none [&>*]:invisible'
+          : 'bg-white shadow-md hover:shadow-lg'
       }`}
       role="listitem"
       aria-label={`${book.title} by ${book.author}, position ${index + 1} of ${totalBooks}`}
@@ -121,15 +148,15 @@ const BookItem = ({ book, index, totalBooks, moveBook, onDragStart, onDragEnd, c
           element, and a re-created handle would no longer drag. */}
       <div
         ref={dragRef}
-        className={`mr-3 p-3 md:p-0 cursor-grab active:cursor-grabbing touch-none ${canDrag ? '' : 'hidden'}`}
+        className={`mr-3 p-3 md:p-1.5 rounded-xl bg-blush/25 cursor-grab active:cursor-grabbing active:scale-90 active:bg-blush/60 transition-transform touch-none ${canDrag ? '' : 'hidden'}`}
         aria-label="Drag to reorder"
         aria-hidden={!canDrag}
         role="img"
       >
         <GripVertical
-          className="w-5 h-5 text-blush"
+          className="w-5 h-5"
           aria-hidden="true"
-          style={{ color: index > 0 ? colors.blush : colors.coral.main }}
+          style={{ color: index > 0 ? colors.primary.main : colors.coral.main }}
         />
       </div>
 
