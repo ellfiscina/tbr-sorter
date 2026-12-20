@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { reorderBooks } from '@/lib/actions';
+import { SORT_OPTIONS, SortOption, sortBooks } from '@/lib/sortBooks';
 import { Book } from '@/lib/types';
 
 import BookItem from './book-item';
@@ -10,6 +11,12 @@ import BookItem from './book-item';
 const BookList = ({ initialBooks }: { initialBooks: Book[] }) => {
   const [books, setBooks] = useState(initialBooks);
   const [prevInitialBooks, setPrevInitialBooks] = useState(initialBooks);
+
+  // Display-only: the order saved in the database is never changed by this.
+  // "My order" (custom) shows the saved order again.
+  const [sort, setSort] = useState<SortOption>('custom');
+  const isCustomOrder = sort === 'custom';
+  const shownBooks = useMemo(() => sortBooks(books, sort), [books, sort]);
 
   // Pick up fresh server data (after add/delete/reorder triggers refresh()).
   if (initialBooks !== prevInitialBooks) {
@@ -59,16 +66,43 @@ const BookList = ({ initialBooks }: { initialBooks: Book[] }) => {
     },[]);
 
   return (
-    <div className="space-y-3" role="list" aria-label="Reading queue">
-      {books.map((book, index) => (
-        <BookItem
-          key={book.id}
-          book={book}
-          index={index}
-          totalBooks={books.length}
-          moveBook={moveBook}
-        />
-      ))}
+    <div>
+      <div className="flex items-center justify-end gap-2 mb-3">
+        <label htmlFor="sort-books" className="text-sm text-gray-500">
+          Sort by
+        </label>
+        <select
+          id="sort-books"
+          value={sort}
+          onChange={(e) => setSort(e.target.value as SortOption)}
+          className="cursor-pointer px-3 py-2 bg-white text-sm text-gray-700 rounded-2xl border-2 border-primary focus:outline-none focus:ring-4 focus:ring-accent/30 focus:border-accent transition-all shadow-sm"
+        >
+          {SORT_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {!isCustomOrder && (
+        <p className="text-xs text-gray-500 text-right -mt-1 mb-3">
+          Choose &ldquo;My order&rdquo; to drag books again.
+        </p>
+      )}
+
+      <div className="space-y-3" role="list" aria-label="Reading queue">
+        {shownBooks.map((book, index) => (
+          <BookItem
+            key={book.id}
+            book={book}
+            index={index}
+            totalBooks={shownBooks.length}
+            moveBook={moveBook}
+            canDrag={isCustomOrder}
+          />
+        ))}
+      </div>
     </div>
   );
 };
