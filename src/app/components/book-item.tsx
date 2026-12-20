@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { GripVertical, Trash2 } from "lucide-react";
 import { useDrag, useDrop } from "react-dnd";
 
+import { useBookDetails } from "@/contexts/book-details-context";
 import { useNotification } from "@/contexts/notification-context";
 import { removeBook } from "@/lib/actions";
 import { colors } from "@/lib/theme";
@@ -31,6 +32,7 @@ const BookItem = ({ book, index, totalBooks, moveBook } : BookItemProps) => {
   const dragRef = useRef<HTMLDivElement>(null);
 
   const { showNotification } = useNotification();
+  const { openDetails } = useBookDetails();
 
   const handleDeleteBook = (id: string) => {
     removeBook(id);
@@ -121,17 +123,24 @@ const BookItem = ({ book, index, totalBooks, moveBook } : BookItemProps) => {
         />
       </div>
 
-      <div
-        className="w-12 h-16 rounded-lg mr-3 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm bg-primary"
-        aria-hidden="true"
+      <button
+        type="button"
+        onClick={() => openDetails(book.id)}
+        className="cursor-pointer flex flex-1 min-w-0 items-center text-left rounded-lg focus:outline-none"
+        aria-label={`Show details for ${book.title} by ${book.author}`}
       >
-        <BookCover cover={book.cover} width={48} height={64} iconSize={6} />
-      </div>
+        <div
+          className="w-12 h-16 rounded-lg mr-3 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm bg-primary"
+          aria-hidden="true"
+        >
+          <BookCover cover={book.cover} width={48} height={64} iconSize={6} />
+        </div>
 
-      <div className="flex-1 min-w-0">
-        <div className="text-gray-900 truncate">{book.title}</div>
-        <div className="text-sm text-gray-500 truncate">{book.author}</div>
-      </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-gray-900 truncate">{book.title}</div>
+          <div className="text-sm text-gray-500 truncate">{book.author}</div>
+        </div>
+      </button>
 
       <button
         onClick={() => handleDeleteBook(book.id)}

@@ -1,3 +1,5 @@
+import { COVER_SOURCES } from './src/lib/coverSources';
+
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
@@ -7,13 +9,7 @@ const nextConfig: NextConfig = {
     agentUpgrade: false,
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "covers.openlibrary.org",
-        pathname: "/b/isbn/**",
-      },
-    ],
+    remotePatterns: [...COVER_SOURCES],
   },
 };
 

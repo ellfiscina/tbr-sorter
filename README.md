@@ -20,6 +20,23 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Database migrations
+
+SQL migrations live in `db/migrations/` and are run by hand, in order, against the
+database in `POSTGRES_URL`:
+
+```bash
+psql "$POSTGRES_URL" -f db/migrations/001_add_book_details.sql
+```
+
+```bash
+psql "$POSTGRES_URL" -f db/migrations/002_add_book_cover.sql
+```
+
+These add `pages`, `published_date`, `language`, `cover` and `details_fetched_at` to
+`book`. New books get these from Open Library when they are added with an ISBN;
+existing books are looked up in the background after the next page load and show their details from the load after that.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

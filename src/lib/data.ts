@@ -1,8 +1,11 @@
+import { after } from 'next/server';
+
 import { Account, Profile } from 'next-auth';
 import postgres from 'postgres';
 
 import { auth } from './auth';
-import { Book, UserId } from './types';
+import { getBookDetails } from './getBookDetails';
+import { Book, BookDetails, UserId } from './types';
 
 const sql = postgres(process.env.POSTGRES_URL!, { ssl: 'require' });
 
@@ -22,23 +25,114 @@ export async function fetchBooks() {
   }
 }
 
+// Runs fn over items with at most `limit` running at once, so a long list
+// doesn't fire hundreds of requests at Open Library together.
+async function mapWithLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+// Looks up books that have an ISBN but no completed lookup yet (added before
+// these columns existed, or whose lookup failed) and saves what it finds.
+// Runs after the page is sent, so a slow or unreachable Open Library never
+// holds up the page; the details show from the next load.
+export async function fillMissingDetails(books: Book[]) {
+  const pending = books.filter((book) => book.isbn && !book.details_fetched_at);
+  if (pending.length === 0) return;
+
+  // Request data (the session) can't be read inside after(), so read it now.
+  const session = await auth();
+  if (!session?.user?.id) return;
+  const userId = session.user.id;
+
+  after(() =>
+    mapWithLimit(pending, 5, async (book) => {
+      try {
+        const details = await getBookDetails(book.isbn!);
+        if (details) await mergeLookedUpDetails(userId, book.id, book.isbn!, details);
+      } catch (error) {
+        console.error('Failed to save looked-up details:', error);
+      }
+    })
+  );
+}
+
+// Fills only the fields that are empty, so a lookup never overwrites what the
+// user typed in. Writes nothing if the book's ISBN changed or it was looked up
+// since this lookup started (another tab, or an edit), so a stale lookup
+// can't land on the wrong edition.
+async function mergeLookedUpDetails(
+  userId: string,
+  id: string,
+  isbn: string,
+  details: BookDetails
+) {
+  await sql`
+    UPDATE book
+    SET pages = COALESCE(pages, ${details.pages}),
+        published_date = COALESCE(published_date, ${details.publishedDate}),
+        language = COALESCE(language, ${details.language}),
+        cover = COALESCE(cover, ${details.cover}),
+        details_fetched_at = now()
+    WHERE id = ${id}
+      AND user_id = ${userId}
+      AND isbn = ${isbn}
+      AND details_fetched_at IS NULL`;
+}
+
+export async function fetchBook(id: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
+
+  try {
+    const result = await sql<Book[]>`
+      SELECT *
+      FROM book
+      WHERE id = ${id} AND user_id = ${session.user.id}`;
+
+    return result[0] ?? null;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch the book.');
+  }
+}
+
 export async function createBook(
   title: string,
   author: string,
-  isbn?: string
+  isbn?: string,
+  details?: BookDetails | null
 ) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
 
   try {
     const result = await sql<Book[]>`
-      INSERT INTO book (user_id, title, author, isbn, "order")
+      INSERT INTO book (
+        user_id, title, author, isbn, "order",
+        pages, published_date, language, cover, details_fetched_at
+      )
       VALUES (
         ${session.user.id},
         ${title},
         ${author},
         ${isbn || null},
-        (SELECT COALESCE(MAX("order"), 0) + 1 FROM book WHERE user_id = ${session.user.id})
+        (SELECT COALESCE(MAX("order"), 0) + 1 FROM book WHERE user_id = ${session.user.id}),
+        ${details?.pages ?? null},
+        ${details?.publishedDate ?? null},
+        ${details?.language ?? null},
+        ${details?.cover ?? null},
+        ${details ? new Date() : null}
       )
       RETURNING *`;
 
@@ -46,6 +140,49 @@ export async function createBook(
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to create book.');
+  }
+}
+
+export interface BookEdit {
+  title: string;
+  author: string;
+  isbn: string | null;
+  pages: number | null;
+  publishedDate: string | null;
+  language: string | null;
+  cover: string | null;
+}
+
+// Saves the user's edits. detailsFetchedAt: undefined keeps the lookup marker
+// as it is; null marks the book for a new lookup on the next page load.
+export async function updateBook(
+  id: string,
+  edit: BookEdit,
+  detailsFetchedAt: Date | null | undefined
+) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
+
+  try {
+    const result = await sql<Book[]>`
+      UPDATE book
+      SET title = ${edit.title},
+          author = ${edit.author},
+          isbn = ${edit.isbn},
+          pages = ${edit.pages},
+          published_date = ${edit.publishedDate},
+          language = ${edit.language},
+          cover = ${edit.cover},
+          details_fetched_at = ${
+            detailsFetchedAt === undefined ? sql`details_fetched_at` : detailsFetchedAt
+          }
+      WHERE id = ${id} AND user_id = ${session.user.id}
+      RETURNING *`;
+
+    return result[0] ?? null;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to update book.');
   }
 }
 

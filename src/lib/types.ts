@@ -6,7 +6,18 @@ export interface Book {
     author: string;
     order: number;
     isbn?: string;
-    cover?: string;
+    cover?: string | null;
+    pages?: number | null;
+    published_date?: string | null;
+    language?: string | null;
+    details_fetched_at?: Date | null;
+}
+
+export interface BookDetails {
+    pages: number | null;
+    publishedDate: string | null;
+    language: string | null;
+    cover: string | null;
 }
 
 export interface UserId {
