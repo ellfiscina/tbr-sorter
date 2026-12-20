@@ -5,7 +5,7 @@ import { BookOpen } from "lucide-react";
 interface BookCoverProps {
   width: number;
   height: number;
-  cover?: string;
+  cover?: string | null;
   iconSize: number;
 }
 

@@ -1,19 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useTransition } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { X } from 'lucide-react';
 
 import { useBookDetails } from '@/contexts/book-details-context';
-import { loadBookDetails } from '@/lib/actions';
 import { Book } from '@/lib/types';
 
 import BookCover from './book-cover';
 
 const BookDetailsModal = ({ books }: { books: Book[] }) => {
   const { selectedBookId, closeDetails } = useBookDetails();
-  const [isLoading, startLoading] = useTransition();
-  const attempted = useRef(new Set<string>());
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const book = books.find(b => b.id === selectedBookId);
@@ -35,22 +32,12 @@ const BookDetailsModal = ({ books }: { books: Book[] }) => {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [book, closeDetails]);
 
-  // Books added before details existed get looked up the first time they're opened.
-  useEffect(() => {
-    if (!book?.isbn || book.details_fetched_at || attempted.current.has(book.id)) return;
-
-    attempted.current.add(book.id);
-    startLoading(() => loadBookDetails(book.id));
-  }, [book]);
-
   if (!book) return null;
 
-  const unknown = isLoading ? 'Looking up…' : '—';
-
   const details = [
-    { label: 'Pages', value: book.pages ?? unknown },
-    { label: 'Published', value: book.published_date ?? unknown },
-    { label: 'Language', value: book.language ?? unknown },
+    { label: 'Pages', value: book.pages ?? '—' },
+    { label: 'Published', value: book.published_date ?? '—' },
+    { label: 'Language', value: book.language ?? '—' },
     { label: 'ISBN', value: book.isbn || '—' },
   ];
 

@@ -2,6 +2,7 @@ import { Account, Profile } from 'next-auth';
 import postgres from 'postgres';
 
 import { auth } from './auth';
+import { getBookDetails } from './getBookDetails';
 import { Book, BookDetails, UserId } from './types';
 
 const sql = postgres(process.env.POSTGRES_URL!, { ssl: 'require' });
@@ -22,21 +23,28 @@ export async function fetchBooks() {
   }
 }
 
-export async function fetchBook(id: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error('Unauthorized');
+// Looks up books that have an ISBN but no completed lookup yet (added before
+// these columns existed, or whose lookup failed) and saves what it finds.
+export async function fillMissingDetails(books: Book[]) {
+  return Promise.all(
+    books.map(async (book) => {
+      if (!book.isbn || book.details_fetched_at) return book;
 
-  try {
-    const result = await sql<Book[]>`
-      SELECT *
-      FROM book
-      WHERE id = ${id} AND user_id = ${session.user.id}`;
+      const details = await getBookDetails(book.isbn);
+      if (!details) return book;
 
-    return result[0] ?? null;
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch the book.');
-  }
+      await updateBookDetails(book.id, details);
+
+      return {
+        ...book,
+        pages: details.pages,
+        published_date: details.publishedDate,
+        language: details.language,
+        cover: details.cover,
+        details_fetched_at: new Date(),
+      };
+    })
+  );
 }
 
 export async function createBook(
@@ -52,7 +60,7 @@ export async function createBook(
     const result = await sql<Book[]>`
       INSERT INTO book (
         user_id, title, author, isbn, "order",
-        pages, published_date, language, details_fetched_at
+        pages, published_date, language, cover, details_fetched_at
       )
       VALUES (
         ${session.user.id},
@@ -63,6 +71,7 @@ export async function createBook(
         ${details?.pages ?? null},
         ${details?.publishedDate ?? null},
         ${details?.language ?? null},
+        ${details?.cover ?? null},
         ${details ? new Date() : null}
       )
       RETURNING *`;
@@ -84,6 +93,7 @@ export async function updateBookDetails(id: string, details: BookDetails) {
       SET pages = ${details.pages},
           published_date = ${details.publishedDate},
           language = ${details.language},
+          cover = ${details.cover},
           details_fetched_at = now()
       WHERE id = ${id} AND user_id = ${session.user.id}`;
   } catch (error) {

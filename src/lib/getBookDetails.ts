@@ -1,12 +1,21 @@
 import { BookDetails } from './types';
 
 const OPEN_LIBRARY = 'https://openlibrary.org';
+const OPEN_LIBRARY_COVERS = 'https://covers.openlibrary.org/b/id';
+
+const NOT_FOUND: BookDetails = {
+  pages: null,
+  publishedDate: null,
+  language: null,
+  cover: null,
+};
 
 interface OpenLibraryEdition {
   number_of_pages?: number;
   pagination?: string;
   publish_date?: string;
   languages?: { key: string }[];
+  covers?: number[];
 }
 
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
@@ -29,6 +38,12 @@ function parsePagination(pagination?: string) {
   return numbers ? Number(numbers[numbers.length - 1]) : null;
 }
 
+// Open Library sometimes lists -1 as a placeholder cover id.
+function toCoverUrl(covers?: number[]) {
+  const id = covers?.find(c => c > 0);
+  return id ? `${OPEN_LIBRARY_COVERS}/${id}-L.jpg` : null;
+}
+
 /**
  * Looks up an edition on Open Library by ISBN.
  *
@@ -38,18 +53,16 @@ function parsePagination(pagination?: string) {
  */
 export async function getBookDetails(isbn: string): Promise<BookDetails | null> {
   const cleanIsbn = isbn.replace(/[^0-9Xx]/g, '');
-  if (!cleanIsbn) {
-    return { pages: null, publishedDate: null, language: null };
-  }
+  if (!cleanIsbn) return NOT_FOUND;
 
   try {
     const res = await fetch(`${OPEN_LIBRARY}/isbn/${cleanIsbn}.json`, {
       signal: AbortSignal.timeout(5000),
+      // Open Library asks clients to identify themselves.
+      headers: { 'User-Agent': 'tbr-sorter' },
     });
 
-    if (res.status === 404) {
-      return { pages: null, publishedDate: null, language: null };
-    }
+    if (res.status === 404) return NOT_FOUND;
     if (!res.ok) return null;
 
     const edition = (await res.json()) as OpenLibraryEdition;
@@ -58,6 +71,7 @@ export async function getBookDetails(isbn: string): Promise<BookDetails | null> 
       pages: edition.number_of_pages ?? parsePagination(edition.pagination),
       publishedDate: edition.publish_date ?? null,
       language: toLanguageName(edition.languages?.[0]?.key),
+      cover: toCoverUrl(edition.covers),
     };
   } catch (error) {
     console.error('Open Library lookup failed:', error);

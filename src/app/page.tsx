@@ -1,6 +1,5 @@
 import { auth } from "@/lib/auth";
-import { fetchBooks } from "@/lib/data";
-import { getBookCover } from "@/lib/getBookCover";
+import { fetchBooks, fillMissingDetails } from "@/lib/data";
 
 import AddBookModal from "./components/add-book-modal";
 import BookDetailsModal from "./components/book-details-modal";
@@ -14,15 +13,7 @@ import UpNext from "./components/up-next";
 export default async function Home() {
   const session = await auth();
 
-  const books = session ? await fetchBooks() : [];
-  const booksWithCovers = session
-    ? await Promise.all(
-        books.map(async (book) => ({
-          ...book,
-          cover: await getBookCover(book.isbn),
-        }))
-      )
-    : [];
+  const books = session ? await fillMissingDetails(await fetchBooks()) : [];
 
   return (
     <div
@@ -35,21 +26,21 @@ export default async function Home() {
           <Header email={session?.user.email ?? ""} />
 
           {books.length > 0 ? (
-            <UpNext nextBook={booksWithCovers[0]} books={booksWithCovers} />
+            <UpNext nextBook={books[0]} books={books} />
           ) : (
             <CallToAction />
           )}
 
           {books.length > 1 && (
             <div className="p-6 pt-0">
-              <BookList initialBooks={booksWithCovers.slice(1)} />
+              <BookList initialBooks={books.slice(1)} />
             </div>
           )}
         </div>
       </div>
 
       <AddBookModal />
-      <BookDetailsModal books={booksWithCovers} />
+      <BookDetailsModal books={books} />
       <Notification />
 
       {!session && <LoginOverlay />}
