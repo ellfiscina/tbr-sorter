@@ -144,7 +144,7 @@ export async function createBook(
 
 // A removed book, checked field by field before it goes back in.
 export interface RestorableBook {
-  id: string;
+  id: string | number;
   title: string;
   author: string;
   isbn: string | null;

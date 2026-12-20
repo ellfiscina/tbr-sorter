@@ -233,7 +233,12 @@ export async function removeBook(id: string): Promise<Book | null> {
   }
 }
 
+// Book ids are whole numbers (serial) in the app's database; UUIDs are
+// accepted too, for databases set up that way.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isBookId = (id: unknown) =>
+  (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) ||
+  (typeof id === 'string' && (/^[1-9][0-9]{0,15}$/.test(id) || UUID.test(id)));
 const textOrNull = (value: unknown, max: number) =>
   typeof value === 'string' && value.trim() && value.length <= max ? value : null;
 const intOrNull = (value: unknown, min: number, max: number) =>
@@ -248,7 +253,7 @@ export async function undoRemoveBook(book: Book): Promise<boolean> {
   const title = textOrNull(book?.title, 500);
   const author = textOrNull(book?.author, 500);
   const order = intOrNull(book?.order, 0, 1_000_000);
-  if (typeof book?.id !== 'string' || !UUID.test(book.id) || !title || !author || order === null) {
+  if (!isBookId(book?.id) || !title || !author || order === null) {
     return false;
   }
 
