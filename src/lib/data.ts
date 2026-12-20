@@ -5,6 +5,7 @@ import postgres from 'postgres';
 
 import { auth } from './auth';
 import { getBookDetails } from './getBookDetails';
+import { mapWithLimit } from './mapWithLimit';
 import { Book, BookDetails, UserId } from './types';
 
 const sql = postgres(process.env.POSTGRES_URL!, { ssl: 'require' });
@@ -23,23 +24,6 @@ export async function fetchBooks() {
     console.error('Database Error:', error);
     throw new Error('Failed to fetch the list of books.');
   }
-}
-
-// Runs fn over items with at most `limit` running at once, so a long list
-// doesn't fire hundreds of requests at Open Library together.
-async function mapWithLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i]);
-    }
-  };
-
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
 }
 
 // Looks up books that have an ISBN but no completed lookup yet (added before
@@ -105,6 +89,19 @@ export async function fetchBook(id: string) {
     console.error('Database Error:', error);
     throw new Error('Failed to fetch the book.');
   }
+}
+
+// The user's ISBNs, digits only, to skip books already in the list.
+export async function fetchIsbns() {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
+
+  const rows = await sql<{ isbn: string }[]>`
+    SELECT upper(regexp_replace(isbn, '[^0-9Xx]', '', 'g')) AS isbn
+    FROM book
+    WHERE user_id = ${session.user.id} AND isbn IS NOT NULL`;
+
+  return new Set(rows.map((row) => row.isbn));
 }
 
 export async function createBook(

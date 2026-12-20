@@ -4,8 +4,10 @@ import { refresh } from 'next/cache';
 
 import { auth } from './auth';
 import { isAllowedCoverUrl, isLookupCover } from './coverSources';
-import { createBook, deleteBook, fetchBook, updateBook, updateBooksOrder } from './data';
-import { getBookDetails } from './getBookDetails';
+import { createBook, deleteBook, fetchBook, fetchIsbns, updateBook, updateBooksOrder } from './data';
+import { AuthorCache, getBookDetails, IsbnLookup, lookupBookByIsbn } from './getBookDetails';
+import { isValidIsbn, MAX_ISBN_BATCH, normalizeIsbn, splitIsbns } from './isbn';
+import { mapWithLimit } from './mapWithLimit';
 
 export interface EditBookState {
   success: boolean | null;
@@ -46,6 +48,88 @@ export async function addBook(
 
   refresh();
   return { success: true };
+}
+
+// What went wrong with one ISBN. 'in-list' ones are done, so they don't go
+// back in the box; the others do, to fix or try again.
+export type IsbnIssue = 'invalid' | 'in-list' | 'not-found' | 'error' | 'over-limit';
+
+export interface AddByIsbnState {
+  added: string[] | null;
+  issues: { isbn: string; issue: IsbnIssue }[];
+  // The ISBNs to leave in the box after this submit.
+  remaining: string;
+  error?: string;
+}
+
+export async function addBooksByIsbn(
+  prevState: AddByIsbnState,
+  formData: FormData
+): Promise<AddByIsbnState> {
+  const typed = splitIsbns(formData.get('isbns')?.toString() ?? '');
+  if (typed.length === 0) {
+    return { added: null, issues: [], remaining: '', error: 'Enter at least one ISBN.' };
+  }
+
+  const session = await auth();
+  if (!session?.user?.id) {
+    return { added: null, issues: [], remaining: typed.join('\n'), error: 'Please sign in again.' };
+  }
+
+  let inList: Set<string>;
+  try {
+    inList = await fetchIsbns();
+  } catch {
+    return { added: null, issues: [], remaining: typed.join('\n'), error: 'Something went wrong. Try again.' };
+  }
+
+  const issues: AddByIsbnState['issues'] = [];
+  const toLookUp: string[] = [];
+  const seen = new Set<string>();
+
+  for (const raw of typed) {
+    const isbn = normalizeIsbn(raw);
+    if (seen.has(isbn)) continue;
+    seen.add(isbn);
+
+    if (!isValidIsbn(isbn)) issues.push({ isbn: raw, issue: 'invalid' });
+    else if (inList.has(isbn)) issues.push({ isbn, issue: 'in-list' });
+    else if (toLookUp.length >= MAX_ISBN_BATCH) issues.push({ isbn, issue: 'over-limit' });
+    else toLookUp.push(isbn);
+  }
+
+  const authorCache: AuthorCache = new Map();
+  const lookups = await mapWithLimit(toLookUp, 5, (isbn) => lookupBookByIsbn(isbn, authorCache));
+
+  // Added one by one, in the order typed, so they join the end of the list
+  // in that order.
+  const added: string[] = [];
+  for (const [i, isbn] of toLookUp.entries()) {
+    const lookup: IsbnLookup = lookups[i];
+    if (lookup.status !== 'found') {
+      issues.push({ isbn, issue: lookup.status });
+      continue;
+    }
+
+    try {
+      await createBook(lookup.title, lookup.author, isbn, lookup.details);
+      added.push(lookup.title);
+    } catch {
+      issues.push({ isbn, issue: 'error' });
+    }
+  }
+
+  if (added.length > 0) refresh();
+
+  // Back in the box in the order typed.
+  const order = (isbn: string) => typed.findIndex((raw) => raw === isbn || normalizeIsbn(raw) === isbn);
+  issues.sort((a, b) => order(a.isbn) - order(b.isbn));
+
+  return {
+    added,
+    issues,
+    remaining: issues.filter((i) => i.issue !== 'in-list').map((i) => i.isbn).join('\n'),
+  };
 }
 
 export async function editBook(

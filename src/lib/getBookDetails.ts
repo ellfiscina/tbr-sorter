@@ -11,6 +11,10 @@ const NOT_FOUND: BookDetails = {
 };
 
 interface OpenLibraryEdition {
+  title?: string;
+  authors?: { key?: unknown }[];
+  works?: { key?: unknown }[];
+  by_statement?: string;
   number_of_pages?: number;
   pagination?: string;
   publish_date?: string;
@@ -64,6 +68,38 @@ function toCoverUrl(covers?: unknown) {
   return id ? `${OPEN_LIBRARY_COVERS}/${id}-L.jpg` : null;
 }
 
+// Fetches an Open Library JSON document. Returns 'not-found' for a 404 and
+// null when the request could not be completed (network error, timeout,
+// server error), so the caller can try again later.
+async function fetchOpenLibrary<T>(path: string): Promise<T | 'not-found' | null> {
+  try {
+    const res = await fetch(`${OPEN_LIBRARY}${path}.json`, {
+      signal: AbortSignal.timeout(5000),
+      // Open Library asks clients to identify themselves.
+      headers: { 'User-Agent': 'tbr-sorter' },
+    });
+
+    if (res.status === 404) return 'not-found';
+    if (!res.ok) return null;
+
+    return (await res.json()) as T;
+  } catch (error) {
+    console.error('Open Library lookup failed:', error);
+    return null;
+  }
+}
+
+function toDetails(edition: OpenLibraryEdition): BookDetails {
+  return {
+    pages: toPages(edition.number_of_pages) ?? parsePagination(edition.pagination),
+    publishedYear: extractYear(edition.publish_date),
+    language: toLanguageName(edition.languages?.[0]?.key),
+    cover: toCoverUrl(edition.covers),
+  };
+}
+
+const cleanIsbn = (isbn: string) => isbn.replace(/[^0-9Xx]/g, '').toUpperCase();
+
 /**
  * Looks up an edition on Open Library by ISBN.
  *
@@ -72,29 +108,86 @@ function toCoverUrl(covers?: unknown) {
  * not know returns details with every field null.
  */
 export async function getBookDetails(isbn: string): Promise<BookDetails | null> {
-  const cleanIsbn = isbn.replace(/[^0-9Xx]/g, '');
-  if (!cleanIsbn) return NOT_FOUND;
+  const clean = cleanIsbn(isbn);
+  if (!clean) return NOT_FOUND;
 
-  try {
-    const res = await fetch(`${OPEN_LIBRARY}/isbn/${cleanIsbn}.json`, {
-      signal: AbortSignal.timeout(5000),
-      // Open Library asks clients to identify themselves.
-      headers: { 'User-Agent': 'tbr-sorter' },
-    });
+  const edition = await fetchOpenLibrary<OpenLibraryEdition>(`/isbn/${clean}`);
+  if (edition === 'not-found') return NOT_FOUND;
+  return edition && toDetails(edition);
+}
 
-    if (res.status === 404) return NOT_FOUND;
-    if (!res.ok) return null;
+export type IsbnLookup =
+  | { status: 'found'; title: string; author: string; details: BookDetails }
+  | { status: 'not-found' }
+  | { status: 'error' };
 
-    const edition = (await res.json()) as OpenLibraryEdition;
+// Author names by Open Library key, shared across one batch so the same
+// author is only fetched once.
+export type AuthorCache = Map<string, Promise<string | null | 'not-found'>>;
 
-    return {
-      pages: toPages(edition.number_of_pages) ?? parsePagination(edition.pagination),
-      publishedYear: extractYear(edition.publish_date),
-      language: toLanguageName(edition.languages?.[0]?.key),
-      cover: toCoverUrl(edition.covers),
-    };
-  } catch (error) {
-    console.error('Open Library lookup failed:', error);
-    return null;
+// Only keys of the expected shape are fetched, so data from Open Library
+// can't send the request anywhere else.
+const KEY_PATTERNS = { authors: /^\/authors\/OL\d+A$/, works: /^\/works\/OL\d+W$/ };
+const keyOf = (value: unknown, kind: keyof typeof KEY_PATTERNS) =>
+  typeof value === 'string' && KEY_PATTERNS[kind].test(value) ? value : null;
+
+const MAX_AUTHORS = 3;
+
+async function authorName(key: string, cache: AuthorCache) {
+  if (!cache.has(key)) {
+    cache.set(
+      key,
+      fetchOpenLibrary<{ name?: unknown }>(key).then((author) =>
+        author === 'not-found' || author === null
+          ? author
+          : typeof author.name === 'string' && author.name.trim()
+            ? author.name.trim()
+            : 'not-found'
+      )
+    );
   }
+  return cache.get(key)!;
+}
+
+/**
+ * Looks up everything needed to add a book from its ISBN alone: title,
+ * author and the same details as getBookDetails.
+ *
+ * Editions rarely list their authors; the work they belong to does, so that
+ * is the fallback.
+ */
+export async function lookupBookByIsbn(
+  isbn: string,
+  authorCache: AuthorCache = new Map()
+): Promise<IsbnLookup> {
+  const edition = await fetchOpenLibrary<OpenLibraryEdition>(`/isbn/${cleanIsbn(isbn)}`);
+  if (edition === null) return { status: 'error' };
+  if (edition === 'not-found') return { status: 'not-found' };
+
+  const title = typeof edition.title === 'string' ? edition.title.trim() : '';
+  if (!title) return { status: 'not-found' };
+
+  let authorKeys = (edition.authors ?? []).map((a) => keyOf(a?.key, 'authors'));
+
+  if (!authorKeys.some(Boolean)) {
+    const workKey = keyOf(edition.works?.[0]?.key, 'works');
+    if (workKey) {
+      const work = await fetchOpenLibrary<{ authors?: { author?: { key?: unknown } }[] }>(workKey);
+      if (work === null) return { status: 'error' };
+      if (work !== 'not-found') {
+        authorKeys = (work.authors ?? []).map((a) => keyOf(a?.author?.key, 'authors'));
+      }
+    }
+  }
+
+  const keys = [...new Set(authorKeys.filter((key): key is string => key !== null))]
+    .slice(0, MAX_AUTHORS);
+  const names = await Promise.all(keys.map((key) => authorName(key, authorCache)));
+  if (names.includes(null)) return { status: 'error' };
+
+  const found = names.filter((name): name is string => name !== 'not-found' && name !== null);
+  const byStatement = typeof edition.by_statement === 'string' ? edition.by_statement.trim() : '';
+  const author = found.join(', ') || byStatement || 'Unknown author';
+
+  return { status: 'found', title, author, details: toDetails(edition) };
 }
