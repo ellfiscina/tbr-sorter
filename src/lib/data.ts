@@ -80,7 +80,7 @@ async function mergeLookedUpDetails(
   await sql`
     UPDATE book
     SET pages = COALESCE(pages, ${details.pages}),
-        published_date = COALESCE(published_date, ${details.publishedDate}),
+        published_year = COALESCE(published_year, ${details.publishedYear}),
         language = COALESCE(language, ${details.language}),
         cover = COALESCE(cover, ${details.cover}),
         details_fetched_at = now()
@@ -120,7 +120,7 @@ export async function createBook(
     const result = await sql<Book[]>`
       INSERT INTO book (
         user_id, title, author, isbn, "order",
-        pages, published_date, language, cover, details_fetched_at
+        pages, published_year, language, cover, details_fetched_at
       )
       VALUES (
         ${session.user.id},
@@ -129,7 +129,7 @@ export async function createBook(
         ${isbn || null},
         (SELECT COALESCE(MAX("order"), 0) + 1 FROM book WHERE user_id = ${session.user.id}),
         ${details?.pages ?? null},
-        ${details?.publishedDate ?? null},
+        ${details?.publishedYear ?? null},
         ${details?.language ?? null},
         ${details?.cover ?? null},
         ${details ? new Date() : null}
@@ -148,7 +148,7 @@ export interface BookEdit {
   author: string;
   isbn: string | null;
   pages: number | null;
-  publishedDate: string | null;
+  publishedYear: number | null;
   language: string | null;
   cover: string | null;
 }
@@ -170,7 +170,7 @@ export async function updateBook(
           author = ${edit.author},
           isbn = ${edit.isbn},
           pages = ${edit.pages},
-          published_date = ${edit.publishedDate},
+          published_year = ${edit.publishedYear},
           language = ${edit.language},
           cover = ${edit.cover},
           details_fetched_at = ${

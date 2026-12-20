@@ -18,7 +18,7 @@ const inputClass =
 const BookView = ({ book, onEdit }: { book: Book; onEdit: () => void }) => {
   const details = [
     { label: 'Pages', value: book.pages ?? '—' },
-    { label: 'Published', value: book.published_date ?? '—' },
+    { label: 'Published', value: book.published_year ?? '—' },
     { label: 'Language', value: book.language ?? '—' },
     { label: 'ISBN', value: book.isbn || '—' },
   ];
@@ -99,7 +99,7 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
     { name: 'author', label: 'Author', value: book.author, required: true },
     { name: 'isbn', label: 'ISBN', value: book.isbn },
     { name: 'pages', label: 'Pages', value: book.pages, type: 'number' },
-    { name: 'published_date', label: 'Published', value: book.published_date },
+    { name: 'published_year', label: 'Published (year)', value: book.published_year, type: 'number' },
     { name: 'language', label: 'Language', value: book.language },
     { name: 'cover', label: 'Cover image URL', value: book.cover, type: 'url', full: true },
   ];
@@ -122,7 +122,7 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
               id={`edit-${name}`}
               name={name}
               type={type ?? 'text'}
-              min={type === 'number' ? 1 : undefined}
+              min={type === 'number' ? (name === 'published_year' ? 1000 : 1) : undefined}
               required={required}
               defaultValue={state.values?.[name] ?? value ?? ''}
               placeholder={name === 'cover' ? 'https://m.media-amazon.com/images/…' : undefined}

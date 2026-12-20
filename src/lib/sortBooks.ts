@@ -14,27 +14,6 @@ export type SortOption = (typeof SORT_OPTIONS)[number]['value'];
 
 const titleCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
-// Publication dates are free text from Open Library or the user ("2003",
-// "Sep 01, 2003", "20 Luglio 2026"). Use the full date when it parses, else
-// the first plausible year, else null (unknown).
-export function publishedTime(value?: string | null) {
-  if (!value) return null;
-
-  // A four-digit year not glued to other digits; letters around it are fine
-  // ("c1990", "1990s").
-  const year = value.match(/(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)/)?.[1];
-  if (!year) return null;
-
-  // Date.parse also accepts odd strings and guesses; only trust it when it
-  // agrees with the year written in the text.
-  const parsed = Date.parse(value);
-  if (!Number.isNaN(parsed) && new Date(parsed).getFullYear() === Number(year)) {
-    return parsed;
-  }
-
-  return Date.UTC(Number(year), 0, 1);
-}
-
 function compareKnown<T>(a: T | null, b: T | null, compare: (a: T, b: T) => number, desc: boolean) {
   // Unknown values go last whichever way the list is sorted.
   if (a === null && b === null) return 0;
@@ -61,8 +40,8 @@ export function sortBooks(books: Book[], option: SortOption) {
         return compareKnown(a.pages ?? null, b.pages ?? null, (x, y) => x - y, desc);
       case 'published':
         return compareKnown(
-          publishedTime(a.published_date),
-          publishedTime(b.published_date),
+          a.published_year ?? null,
+          b.published_year ?? null,
           (x, y) => x - y,
           desc
         );
