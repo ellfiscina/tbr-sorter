@@ -7,6 +7,16 @@ export interface Book {
     order: number;
     isbn?: string;
     cover?: string;
+    pages?: number | null;
+    published_date?: string | null;
+    language?: string | null;
+    details_fetched_at?: Date | null;
+}
+
+export interface BookDetails {
+    pages: number | null;
+    publishedDate: string | null;
+    language: string | null;
 }
 
 export interface UserId {

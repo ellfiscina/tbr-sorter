@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 
 import "./globals.css";
 
+import BookDetailsProvider from "@/contexts/book-details-context";
 import { DndWrapper } from "@/contexts/dnd-wrapper";
 import ModalProvider from "@/contexts/modal-context";
 import NotificationProvider from "@/contexts/notification-context";
@@ -37,7 +38,9 @@ export default function RootLayout({
         <DndWrapper>
           <NotificationProvider>
             <ModalProvider>
-              {children}
+              <BookDetailsProvider>
+                {children}
+              </BookDetailsProvider>
             </ModalProvider>
           </NotificationProvider>
         </DndWrapper>

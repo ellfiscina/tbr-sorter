@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Shuffle } from "lucide-react";
 
+import { useBookDetails } from "@/contexts/book-details-context";
 import { useNotification } from "@/contexts/notification-context";
 import { removeBook, reorderBooks } from "@/lib/actions";
 import { Book } from "@/lib/types";
@@ -15,6 +16,7 @@ interface UpNextProps {
 
 const UpNext = ({ books, nextBook }: UpNextProps) => {
   const { showNotification } = useNotification();
+  const { openDetails } = useBookDetails();
 
   const handleRandomPick = () => {
     if (books.length <= 1) return;
@@ -67,15 +69,25 @@ const UpNext = ({ books, nextBook }: UpNextProps) => {
           <h1 className="text-accent text-xl font-bold">Up Next</h1>
         </div>
         <div className="flex flex-col sm:flex-row gap-6 items-center">
-          <div
-            className="bg-accent w-32 h-44 rounded-2xl flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xl"
-            aria-hidden="true"
+          <button
+            type="button"
+            onClick={() => openDetails(nextBook.id)}
+            className="cursor-pointer bg-accent w-32 h-44 rounded-2xl flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xl hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+            aria-label={`Show details for ${nextBook.title} by ${nextBook.author}`}
           >
             <BookCover cover={nextBook.cover} width={128} height={176} iconSize={16} />
-          </div>
+          </button>
 
           <div className="flex-1 text-center sm:text-left">
-            <h2 className="text-2xl text-gray-900 mb-2">{nextBook.title}</h2>
+            <h2 className="text-2xl text-gray-900 mb-2">
+              <button
+                type="button"
+                onClick={() => openDetails(nextBook.id)}
+                className="cursor-pointer text-left hover:underline focus:outline-none focus:underline"
+              >
+                {nextBook.title}
+              </button>
+            </h2>
             <p className="text-gray-600 mb-6">by {nextBook.author}</p>
 
             <div className="flex flex-col sm:flex-row gap-3">

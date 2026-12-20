@@ -3,6 +3,7 @@ import { fetchBooks } from "@/lib/data";
 import { getBookCover } from "@/lib/getBookCover";
 
 import AddBookModal from "./components/add-book-modal";
+import BookDetailsModal from "./components/book-details-modal";
 import BookList from "./components/book-list";
 import CallToAction from "./components/call-to-action";
 import Header from "./components/header";
@@ -48,6 +49,7 @@ export default async function Home() {
       </div>
 
       <AddBookModal />
+      <BookDetailsModal books={booksWithCovers} />
       <Notification />
 
       {!session && <LoginOverlay />}

@@ -2,7 +2,7 @@ import { Account, Profile } from 'next-auth';
 import postgres from 'postgres';
 
 import { auth } from './auth';
-import { Book, UserId } from './types';
+import { Book, BookDetails, UserId } from './types';
 
 const sql = postgres(process.env.POSTGRES_URL!, { ssl: 'require' });
 
@@ -22,23 +22,48 @@ export async function fetchBooks() {
   }
 }
 
+export async function fetchBook(id: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
+
+  try {
+    const result = await sql<Book[]>`
+      SELECT *
+      FROM book
+      WHERE id = ${id} AND user_id = ${session.user.id}`;
+
+    return result[0] ?? null;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch the book.');
+  }
+}
+
 export async function createBook(
   title: string,
   author: string,
-  isbn?: string
+  isbn?: string,
+  details?: BookDetails | null
 ) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
 
   try {
     const result = await sql<Book[]>`
-      INSERT INTO book (user_id, title, author, isbn, "order")
+      INSERT INTO book (
+        user_id, title, author, isbn, "order",
+        pages, published_date, language, details_fetched_at
+      )
       VALUES (
         ${session.user.id},
         ${title},
         ${author},
         ${isbn || null},
-        (SELECT COALESCE(MAX("order"), 0) + 1 FROM book WHERE user_id = ${session.user.id})
+        (SELECT COALESCE(MAX("order"), 0) + 1 FROM book WHERE user_id = ${session.user.id}),
+        ${details?.pages ?? null},
+        ${details?.publishedDate ?? null},
+        ${details?.language ?? null},
+        ${details ? new Date() : null}
       )
       RETURNING *`;
 
@@ -46,6 +71,24 @@ export async function createBook(
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to create book.');
+  }
+}
+
+export async function updateBookDetails(id: string, details: BookDetails) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
+
+  try {
+    await sql`
+      UPDATE book
+      SET pages = ${details.pages},
+          published_date = ${details.publishedDate},
+          language = ${details.language},
+          details_fetched_at = now()
+      WHERE id = ${id} AND user_id = ${session.user.id}`;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to update book details.');
   }
 }
 
