@@ -15,6 +15,9 @@ import { getBookDetails } from './getBookDetails';
 export interface EditBookState {
   success: boolean | null;
   error?: string;
+  // What was typed, sent back on error: React clears the form after every
+  // submit, and the form shows these again instead of losing the user's edits.
+  values?: Record<string, string>;
 }
 
 const text = (formData: FormData, name: string) =>
@@ -56,19 +59,23 @@ export async function editBook(
   const isbn = text(formData, 'isbn');
   const pagesText = text(formData, 'pages');
 
-  if (!id) return { success: false, error: 'Something went wrong' };
-  if (!title || !author) {
-    return { success: false, error: 'Title and author are required' };
-  }
+  const fields = ['title', 'author', 'isbn', 'pages', 'published_date', 'language'];
+  const values = Object.fromEntries(
+    fields.map((name) => [name, formData.get(name)?.toString() ?? ''])
+  );
+  const fail = (error: string) => ({ success: false, error, values });
+
+  if (!id) return fail('Something went wrong');
+  if (!title || !author) return fail('Title and author are required');
 
   const pages = pagesText ? Number(pagesText) : null;
   if (pages !== null && (!Number.isInteger(pages) || pages <= 0)) {
-    return { success: false, error: 'Pages must be a whole number above 0' };
+    return fail('Pages must be a whole number above 0');
   }
 
   try {
     const current = await fetchBook(id);
-    if (!current) return { success: false, error: 'Book not found' };
+    if (!current) return fail('Book not found');
 
     const isbnChanged = (current.isbn || null) !== isbn;
 
@@ -92,7 +99,7 @@ export async function editBook(
       if (details) await mergeBookDetails(id, details);
     }
   } catch {
-    return { success: false, error: 'Something went wrong' };
+    return fail('Something went wrong');
   }
 
   refresh();

@@ -123,7 +123,7 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
               type={type ?? 'text'}
               min={type === 'number' ? 1 : undefined}
               required={required}
-              defaultValue={value ?? ''}
+              defaultValue={state.values?.[name] ?? value ?? ''}
               className={inputClass}
             />
           </div>
