@@ -8,6 +8,7 @@ import { useDragLayer } from 'react-dnd';
 import { Book } from '@/lib/types';
 
 import BookCover from './book-cover';
+import SeriesMark from './series-mark';
 
 export interface BookDragItem {
   id: string;
@@ -81,7 +82,10 @@ const BookDragLayer = () => {
             <BookCover cover={book.cover} width={48} height={64} iconSize={6} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-gray-900 truncate">{book.title}</div>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-gray-900 truncate">{book.title}</span>
+              {book.in_series && <SeriesMark />}
+            </div>
             <div className="text-sm text-gray-500 truncate">{book.author}</div>
           </div>
         </div>

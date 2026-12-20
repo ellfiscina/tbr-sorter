@@ -10,6 +10,7 @@ import { removeBook, reorderBooks } from "@/lib/actions";
 import { Book } from "@/lib/types";
 
 import BookCover from "./book-cover";
+import SeriesMark from './series-mark';
 
 interface UpNextProps {
   // All books in the saved order.
@@ -104,6 +105,11 @@ const UpNext = ({ books, nextBook, onShowMyOrder, controls }: UpNextProps) => {
               >
                 {nextBook.title}
               </button>
+              {nextBook.in_series && (
+                <span className="inline-block align-middle ml-2">
+                  <SeriesMark className="w-4 h-4" />
+                </span>
+              )}
             </h2>
             <p className="text-gray-600 mb-6">by {nextBook.author}</p>
 

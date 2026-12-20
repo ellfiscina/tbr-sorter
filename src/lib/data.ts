@@ -108,7 +108,8 @@ export async function createBook(
   title: string,
   author: string,
   isbn?: string,
-  details?: BookDetails | null
+  details?: BookDetails | null,
+  inSeries = false
 ) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
@@ -117,7 +118,7 @@ export async function createBook(
     const result = await sql<Book[]>`
       INSERT INTO book (
         user_id, title, author, isbn, "order",
-        pages, published_year, language, cover, details_fetched_at
+        pages, published_year, language, cover, details_fetched_at, in_series
       )
       VALUES (
         ${session.user.id},
@@ -129,7 +130,8 @@ export async function createBook(
         ${details?.publishedYear ?? null},
         ${details?.language ?? null},
         ${details?.cover ?? null},
-        ${details ? new Date() : null}
+        ${details ? new Date() : null},
+        ${inSeries}
       )
       RETURNING *`;
 
@@ -148,6 +150,7 @@ export interface BookEdit {
   publishedYear: number | null;
   language: string | null;
   cover: string | null;
+  inSeries: boolean;
 }
 
 // Saves the user's edits. detailsFetchedAt: undefined keeps the lookup marker
@@ -170,6 +173,7 @@ export async function updateBook(
           published_year = ${edit.publishedYear},
           language = ${edit.language},
           cover = ${edit.cover},
+          in_series = ${edit.inSeries},
           details_fetched_at = ${
             detailsFetchedAt === undefined ? sql`details_fetched_at` : detailsFetchedAt
           }

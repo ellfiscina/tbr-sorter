@@ -10,6 +10,7 @@ export interface Book {
     pages?: number | null;
     published_year?: number | null;
     language?: string | null;
+    in_series?: boolean;
     details_fetched_at?: Date | null;
 }
 

@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react';
 
-import { Pencil, X } from 'lucide-react';
+import { Layers, Pencil, X } from 'lucide-react';
 import { useFormStatus } from 'react-dom';
 
 import { useBookDetails } from '@/contexts/book-details-context';
@@ -38,6 +38,12 @@ const BookView = ({ book, onEdit }: { book: Book; onEdit: () => void }) => {
             {book.title}
           </h3>
           <p className="text-gray-600 mb-4">by {book.author}</p>
+          {book.in_series && (
+            <p className="-mt-2 mb-4 flex items-center gap-1.5 text-sm text-gray-500">
+              <Layers className="w-4 h-4" aria-hidden="true" />
+              Part of a series
+            </p>
+          )}
 
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             {details.map(({ label, value }) => (
@@ -130,6 +136,19 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
             />
           </div>
         ))}
+      </div>
+
+      <div className="mb-4">
+        <label htmlFor="edit-in_series" className="flex items-center gap-3 cursor-pointer select-none text-sm text-gray-700">
+          <input
+            id="edit-in_series"
+            name="in_series"
+            type="checkbox"
+            defaultChecked={state.values ? state.values.in_series === 'on' : Boolean(book.in_series)}
+            className="w-5 h-5 rounded accent-primary cursor-pointer"
+          />
+          Part of a series
+        </label>
       </div>
 
       <p className="text-xs text-gray-500 mb-4">

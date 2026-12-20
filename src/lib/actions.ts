@@ -27,6 +27,7 @@ export async function addBook(
   const title = formData.get('title')?.toString();
   const author = formData.get('author')?.toString();
   const isbn = formData.get('isbn')?.toString();
+  const inSeries = formData.get('in_series') === 'on';
 
   if (!title || !author) {
     return { success: false };
@@ -41,7 +42,7 @@ export async function addBook(
   const details = isbn ? await getBookDetails(isbn) : null;
 
   try {
-    await createBook(title, author, isbn, details);
+    await createBook(title, author, isbn, details, inSeries);
   } catch {
     return { success: false };
   }
@@ -143,8 +144,9 @@ export async function editBook(
   const pagesText = text(formData, 'pages');
 
   const coverInput = text(formData, 'cover');
+  const inSeries = formData.get('in_series') === 'on';
 
-  const fields = ['title', 'author', 'isbn', 'pages', 'published_year', 'language', 'cover'];
+  const fields = ['title', 'author', 'isbn', 'pages', 'published_year', 'language', 'cover', 'in_series'];
   const values = Object.fromEntries(
     fields.map((name) => [name, formData.get(name)?.toString() ?? ''])
   );
@@ -179,7 +181,7 @@ export async function editBook(
     if (!isbnChanged) {
       await updateBook(
         id,
-        { title, author, isbn, pages, publishedYear, language, cover: coverInput },
+        { title, author, isbn, pages, publishedYear, language, cover: coverInput, inSeries },
         undefined
       );
     } else {
@@ -206,6 +208,7 @@ export async function editBook(
           publishedYear: newer(publishedYear, current.published_year, details?.publishedYear),
           language: newer(language, current.language, details?.language),
           cover,
+          inSeries,
         },
         details ? new Date() : null
       );

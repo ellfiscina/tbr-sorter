@@ -32,6 +32,7 @@ psql "$POSTGRES_URL" -f db/migrations/001_add_book_details.sql
 ```bash
 psql "$POSTGRES_URL" -f db/migrations/002_add_book_cover.sql
 psql "$POSTGRES_URL" -f db/migrations/003_published_year.sql
+psql "$POSTGRES_URL" -f db/migrations/004_in_series.sql
 ```
 
 These add `pages`, `published_year`, `language`, `cover` and `details_fetched_at` to

@@ -14,6 +14,7 @@ import { Book } from "@/lib/types";
 
 import BookCover from "./book-cover";
 import { BookDragItem } from "./book-drag-layer";
+import SeriesMark from "./series-mark";
 
 import type { Identifier } from 'dnd-core';
 
@@ -164,7 +165,7 @@ const BookItem = ({ book, index, totalBooks, moveBook, onDragStart, onDragEnd, c
         type="button"
         onClick={() => openDetails(book.id)}
         className="cursor-pointer flex flex-1 min-w-0 items-center text-left rounded-lg focus:outline-none"
-        aria-label={`Show details for ${book.title} by ${book.author}`}
+        aria-label={`Show details for ${book.title} by ${book.author}${book.in_series ? ', part of a series' : ''}`}
       >
         <div
           className="w-12 h-16 rounded-lg mr-3 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm bg-primary"
@@ -174,7 +175,10 @@ const BookItem = ({ book, index, totalBooks, moveBook, onDragStart, onDragEnd, c
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="text-gray-900 truncate">{book.title}</div>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-gray-900 truncate">{book.title}</span>
+            {book.in_series && <SeriesMark />}
+          </div>
           <div className="text-sm text-gray-500 truncate">{book.author}</div>
         </div>
       </button>
