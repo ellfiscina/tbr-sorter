@@ -1,21 +1,21 @@
 export const colors = {
   primary: {
-    main: '#84a59d',
-    light: '#a3bdb5',
-    dark: '#6a8680',
+    main: '#006466',
+    light: '#0b525b',
+    dark: '#144552',
   },
   accent: {
-    main: '#f6bd60',
-    light: '#f8cd80',
-    dark: '#d4a34d',
+    main: '#212f45',
+    light: '#1b3a4b',
+    dark: '#272640',
   },
   coral: {
-    main: '#f28482',
-    light: '#f5a3a1',
-    dark: '#d96c6a',
+    main: '#4d194d',
+    light: '#3e1f47',
+    dark: '#312244',
   },
-  cream: '#f7ede2',
-  blush: '#f5cac3',
+  cream: '#eef2f3',
+  blush: '#d3dee1',
   error: {
     main: '#d32f2f',
     light: '#ef5350',

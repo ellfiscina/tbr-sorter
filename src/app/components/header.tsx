@@ -8,7 +8,7 @@ const Header = ({ email }: { email: string }) => {
   const { openModal } = useModal();
 
   return (
-    <div className="px-6 py-4 bg-primary relative overflow-hidden">
+    <div className="px-6 py-4 bg-primary bg-gradient-to-r from-primary via-accent to-secondary relative overflow-hidden">
       <div className="absolute top-0 right-0 w-32 h-32 bg-accent/20 rounded-full -mr-16 -mt-16" aria-hidden="true" />
       <div className="absolute bottom-0 left-0 w-24 h-24 bg-white/10 rounded-full -ml-12 -mb-12" aria-hidden="true" />
 
