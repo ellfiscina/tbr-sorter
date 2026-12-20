@@ -101,6 +101,7 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
     { name: 'pages', label: 'Pages', value: book.pages, type: 'number' },
     { name: 'published_date', label: 'Published', value: book.published_date },
     { name: 'language', label: 'Language', value: book.language },
+    { name: 'cover', label: 'Cover image URL', value: book.cover, type: 'url', full: true },
   ];
 
   return (
@@ -111,8 +112,8 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
       <input type="hidden" name="id" value={book.id} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-        {fields.map(({ name, label, value, required, type }, i) => (
-          <div key={name} className={i < 2 ? 'sm:col-span-2' : ''}>
+        {fields.map(({ name, label, value, required, type, full }, i) => (
+          <div key={name} className={i < 2 || full ? 'sm:col-span-2' : ''}>
             <label htmlFor={`edit-${name}`} className="block text-sm text-gray-700 mb-1">
               {label}
             </label>
@@ -124,6 +125,7 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
               min={type === 'number' ? 1 : undefined}
               required={required}
               defaultValue={state.values?.[name] ?? value ?? ''}
+              placeholder={name === 'cover' ? 'https://m.media-amazon.com/images/…' : undefined}
               className={inputClass}
             />
           </div>
@@ -131,7 +133,9 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
       </div>
 
       <p className="text-xs text-gray-500 mb-4">
-        Changing the ISBN updates the cover and fills empty fields from Open Library.
+        For a cover, right-click the cover on Goodreads or Amazon and copy the image
+        address. Changing the ISBN fills empty fields, and the cover unless you pasted
+        one, from Open Library.
       </p>
 
       {state.error && (

@@ -2,6 +2,7 @@
 
 import { refresh } from 'next/cache';
 
+import { isAllowedCoverUrl } from './coverSources';
 import {
   createBook,
   deleteBook,
@@ -59,7 +60,9 @@ export async function editBook(
   const isbn = text(formData, 'isbn');
   const pagesText = text(formData, 'pages');
 
-  const fields = ['title', 'author', 'isbn', 'pages', 'published_date', 'language'];
+  const coverInput = text(formData, 'cover');
+
+  const fields = ['title', 'author', 'isbn', 'pages', 'published_date', 'language', 'cover'];
   const values = Object.fromEntries(
     fields.map((name) => [name, formData.get(name)?.toString() ?? ''])
   );
@@ -73,11 +76,20 @@ export async function editBook(
     return fail('Pages must be a whole number above 0');
   }
 
+  if (coverInput && !isAllowedCoverUrl(coverInput)) {
+    return fail('Cover must be a Goodreads or Amazon image link (m.media-amazon.com)');
+  }
+
   try {
     const current = await fetchBook(id);
     if (!current) return fail('Book not found');
 
     const isbnChanged = (current.isbn || null) !== isbn;
+    const coverChanged = (current.cover || null) !== coverInput;
+
+    // A pasted cover always wins. Otherwise a new ISBN clears the old
+    // edition's cover so the lookup below can fill in the new one.
+    const cover = isbnChanged && !coverChanged ? null : coverInput;
 
     await updateBook(
       id,
@@ -88,6 +100,7 @@ export async function editBook(
         pages,
         publishedDate: text(formData, 'published_date'),
         language: text(formData, 'language'),
+        cover,
       },
       isbnChanged
     );

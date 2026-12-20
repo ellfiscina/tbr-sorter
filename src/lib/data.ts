@@ -120,10 +120,11 @@ export interface BookEdit {
   pages: number | null;
   publishedDate: string | null;
   language: string | null;
+  cover: string | null;
 }
 
-// Saves the user's edits. When the ISBN changes, the cover and lookup marker
-// are cleared, since they belonged to the old edition.
+// Saves the user's edits. When the ISBN changes, the lookup marker is cleared
+// so the new edition gets looked up.
 export async function updateBook(id: string, edit: BookEdit, isbnChanged: boolean) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
@@ -137,7 +138,7 @@ export async function updateBook(id: string, edit: BookEdit, isbnChanged: boolea
           pages = ${edit.pages},
           published_date = ${edit.publishedDate},
           language = ${edit.language},
-          cover = ${isbnChanged ? null : sql`cover`},
+          cover = ${edit.cover},
           details_fetched_at = ${isbnChanged ? null : sql`details_fetched_at`}
       WHERE id = ${id} AND user_id = ${session.user.id}
       RETURNING *`;
