@@ -60,36 +60,6 @@ export async function fillMissingDetails(books: Book[]) {
   });
 }
 
-// Looks up every book with an ISBN that is missing any detail, including books
-// looked up before. Returns how many were checked and how many gained details.
-export async function refreshMissingDetails() {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error('Unauthorized');
-
-  const books = await sql<Book[]>`
-    SELECT *
-    FROM book
-    WHERE user_id = ${session.user.id}
-      AND isbn IS NOT NULL AND isbn <> ''
-      AND (pages IS NULL OR published_date IS NULL OR language IS NULL OR cover IS NULL)`;
-
-  const results = await mapWithLimit(books, 5, async (book) => {
-    const updated = await lookUpAndMerge(book);
-    if (!updated) return { failed: true, improved: false };
-
-    const improved = (['pages', 'published_date', 'language', 'cover'] as const).some(
-      (field) => book[field] == null && updated[field] != null
-    );
-    return { failed: false, improved };
-  });
-
-  return {
-    checked: books.length,
-    improved: results.filter((r) => r.improved).length,
-    failed: results.filter((r) => r.failed).length,
-  };
-}
-
 export async function fetchBook(id: string) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');

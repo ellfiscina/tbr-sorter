@@ -7,7 +7,6 @@ import {
   deleteBook,
   fetchBook,
   mergeBookDetails,
-  refreshMissingDetails,
   updateBook,
   updateBooksOrder,
 } from './data';
@@ -98,12 +97,6 @@ export async function editBook(
 
   refresh();
   return { success: true };
-}
-
-export async function refreshDetails() {
-  const result = await refreshMissingDetails();
-  if (result.improved > 0) refresh();
-  return result;
 }
 
 export async function removeBook(id: string) {
