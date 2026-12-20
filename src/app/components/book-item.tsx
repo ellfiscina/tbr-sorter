@@ -20,6 +20,8 @@ interface BookItemProps {
   index: number;
   totalBooks: number;
   moveBook: (dragIndex: number, hoverIndex: number) => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
   // False while the list is sorted for display: dragging would save that order.
   canDrag: boolean;
 }
@@ -29,7 +31,7 @@ interface DragItem {
   type: 'book';
 }
 
-const BookItem = ({ book, index, totalBooks, moveBook, canDrag } : BookItemProps) => {
+const BookItem = ({ book, index, totalBooks, moveBook, onDragStart, onDragEnd, canDrag } : BookItemProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const dragRef = useRef<HTMLDivElement>(null);
 
@@ -92,8 +94,10 @@ const BookItem = ({ book, index, totalBooks, moveBook, canDrag } : BookItemProps
     type: 'book',
     canDrag,
     item: () => {
+      onDragStart();
       return { id: book.id, index };
     },
+    end: () => onDragEnd(),
     collect: (monitor) => ({
       isDragging: monitor.isDragging(),
     }),

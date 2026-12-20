@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
+import { reorderBooks } from '@/lib/actions';
 import { SORT_OPTIONS, SortOption, sortBooks } from '@/lib/sortBooks';
 import { Book } from '@/lib/types';
 
@@ -18,6 +19,18 @@ const ReadingQueue = ({ books }: { books: Book[] }) => {
   const shownBooks = useMemo(() => sortBooks(books, sort), [books, sort]);
   // Memoized so the list only resets its drag state when the books or sort change.
   const queue = useMemo(() => shownBooks.slice(1), [shownBooks]);
+
+  // Dragging only happens in "My order", where Up Next is the saved first
+  // book. Renumber the whole list 1, 2, 3, ... so no two books ever share a
+  // position (this also repairs any duplicates saved earlier).
+  const saveQueueOrder = useCallback(
+    (reordered: Book[]) => {
+      reorderBooks(
+        [books[0], ...reordered].map((book, i) => ({ id: book.id, order: i + 1 }))
+      );
+    },
+    [books]
+  );
 
   const sortControls = books.length > 1 && (
     <div className="mb-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
@@ -55,7 +68,11 @@ const ReadingQueue = ({ books }: { books: Book[] }) => {
 
       {queue.length > 0 && (
         <div className="p-6 pt-0">
-          <BookList initialBooks={queue} canDrag={isCustomOrder} />
+          <BookList
+            initialBooks={queue}
+            canDrag={isCustomOrder}
+            onReorder={saveQueueOrder}
+          />
         </div>
       )}
     </>
