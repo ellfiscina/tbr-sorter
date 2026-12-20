@@ -1,3 +1,5 @@
+import { after } from 'next/server';
+
 import { Account, Profile } from 'next-auth';
 import postgres from 'postgres';
 
@@ -40,24 +42,52 @@ async function mapWithLimit<T, R>(items: T[], limit: number, fn: (item: T) => Pr
   return results;
 }
 
-// Looks up a book on Open Library and fills its empty fields. Returns the
-// updated book, or null if the lookup could not be completed.
-async function lookUpAndMerge(book: Book) {
-  if (!book.isbn) return null;
-
-  const details = await getBookDetails(book.isbn);
-  if (!details) return null;
-
-  return mergeBookDetails(book.id, details);
-}
-
 // Looks up books that have an ISBN but no completed lookup yet (added before
 // these columns existed, or whose lookup failed) and saves what it finds.
+// Runs after the page is sent, so a slow or unreachable Open Library never
+// holds up the page; the details show from the next load.
 export async function fillMissingDetails(books: Book[]) {
-  return mapWithLimit(books, 5, async (book) => {
-    if (!book.isbn || book.details_fetched_at) return book;
-    return (await lookUpAndMerge(book)) ?? book;
-  });
+  const pending = books.filter((book) => book.isbn && !book.details_fetched_at);
+  if (pending.length === 0) return;
+
+  // Request data (the session) can't be read inside after(), so read it now.
+  const session = await auth();
+  if (!session?.user?.id) return;
+  const userId = session.user.id;
+
+  after(() =>
+    mapWithLimit(pending, 5, async (book) => {
+      try {
+        const details = await getBookDetails(book.isbn!);
+        if (details) await mergeLookedUpDetails(userId, book.id, book.isbn!, details);
+      } catch (error) {
+        console.error('Failed to save looked-up details:', error);
+      }
+    })
+  );
+}
+
+// Fills only the fields that are empty, so a lookup never overwrites what the
+// user typed in. Writes nothing if the book's ISBN changed or it was looked up
+// since this lookup started (another tab, or an edit), so a stale lookup
+// can't land on the wrong edition.
+async function mergeLookedUpDetails(
+  userId: string,
+  id: string,
+  isbn: string,
+  details: BookDetails
+) {
+  await sql`
+    UPDATE book
+    SET pages = COALESCE(pages, ${details.pages}),
+        published_date = COALESCE(published_date, ${details.publishedDate}),
+        language = COALESCE(language, ${details.language}),
+        cover = COALESCE(cover, ${details.cover}),
+        details_fetched_at = now()
+    WHERE id = ${id}
+      AND user_id = ${userId}
+      AND isbn = ${isbn}
+      AND details_fetched_at IS NULL`;
 }
 
 export async function fetchBook(id: string) {
@@ -123,9 +153,13 @@ export interface BookEdit {
   cover: string | null;
 }
 
-// Saves the user's edits. When the ISBN changes, the lookup marker is cleared
-// so the new edition gets looked up.
-export async function updateBook(id: string, edit: BookEdit, isbnChanged: boolean) {
+// Saves the user's edits. detailsFetchedAt: undefined keeps the lookup marker
+// as it is; null marks the book for a new lookup on the next page load.
+export async function updateBook(
+  id: string,
+  edit: BookEdit,
+  detailsFetchedAt: Date | null | undefined
+) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
 
@@ -139,7 +173,9 @@ export async function updateBook(id: string, edit: BookEdit, isbnChanged: boolea
           published_date = ${edit.publishedDate},
           language = ${edit.language},
           cover = ${edit.cover},
-          details_fetched_at = ${isbnChanged ? null : sql`details_fetched_at`}
+          details_fetched_at = ${
+            detailsFetchedAt === undefined ? sql`details_fetched_at` : detailsFetchedAt
+          }
       WHERE id = ${id} AND user_id = ${session.user.id}
       RETURNING *`;
 
@@ -147,30 +183,6 @@ export async function updateBook(id: string, edit: BookEdit, isbnChanged: boolea
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to update book.');
-  }
-}
-
-// Fills only the fields that are empty, so a lookup never overwrites what the
-// user typed in.
-export async function mergeBookDetails(id: string, details: BookDetails) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error('Unauthorized');
-
-  try {
-    const result = await sql<Book[]>`
-      UPDATE book
-      SET pages = COALESCE(pages, ${details.pages}),
-          published_date = COALESCE(published_date, ${details.publishedDate}),
-          language = COALESCE(language, ${details.language}),
-          cover = COALESCE(cover, ${details.cover}),
-          details_fetched_at = now()
-      WHERE id = ${id} AND user_id = ${session.user.id}
-      RETURNING *`;
-
-    return result[0] ?? null;
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to update book details.');
   }
 }
 

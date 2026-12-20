@@ -2,15 +2,9 @@
 
 import { refresh } from 'next/cache';
 
-import { isAllowedCoverUrl } from './coverSources';
-import {
-  createBook,
-  deleteBook,
-  fetchBook,
-  mergeBookDetails,
-  updateBook,
-  updateBooksOrder,
-} from './data';
+import { auth } from './auth';
+import { isAllowedCoverUrl, isLookupCover } from './coverSources';
+import { createBook, deleteBook, fetchBook, updateBook, updateBooksOrder } from './data';
 import { getBookDetails } from './getBookDetails';
 
 export interface EditBookState {
@@ -35,6 +29,10 @@ export async function addBook(
   if (!title || !author) {
     return { success: false };
   }
+
+  // Check the login before calling Open Library on the caller's behalf.
+  const session = await auth();
+  if (!session?.user?.id) return { success: false };
 
   // A failed lookup leaves details_fetched_at empty, so it is retried on the
   // next page load.
@@ -85,31 +83,42 @@ export async function editBook(
     if (!current) return fail('Book not found');
 
     const isbnChanged = (current.isbn || null) !== isbn;
-    const coverChanged = (current.cover || null) !== coverInput;
+    const publishedDate = text(formData, 'published_date');
+    const language = text(formData, 'language');
 
-    // A pasted cover always wins. Otherwise a new ISBN clears the old
-    // edition's cover so the lookup below can fill in the new one.
-    const cover = isbnChanged && !coverChanged ? null : coverInput;
+    if (!isbnChanged) {
+      await updateBook(
+        id,
+        { title, author, isbn, pages, publishedDate, language, cover: coverInput },
+        undefined
+      );
+    } else {
+      // The ISBN changed, so the old details belong to another edition. Look up
+      // the new one first: anything edited in this save wins; fields left as
+      // they were take the new edition's value where it has one.
+      const details = isbn ? await getBookDetails(isbn) : null;
+      const newer = <T,>(input: T | null, old: T | null | undefined, found?: T | null) =>
+        input !== (old ?? null) ? input : (found ?? input);
 
-    await updateBook(
-      id,
-      {
-        title,
-        author,
-        isbn,
-        pages,
-        publishedDate: text(formData, 'published_date'),
-        language: text(formData, 'language'),
-        cover,
-      },
-      isbnChanged
-    );
+      // A pasted cover is kept; a looked-up one is replaced. If the lookup
+      // failed, the cover is left empty and the next page load fills it.
+      const coverEdited = coverInput !== (current.cover || null);
+      const coverWasLookedUp = !current.cover || isLookupCover(current.cover);
+      const cover = coverEdited || !coverWasLookedUp ? coverInput : (details?.cover ?? null);
 
-    // A new ISBN gets the new edition's cover and fills any fields left empty.
-    // If the lookup fails, the next page load tries again.
-    if (isbnChanged && isbn) {
-      const details = await getBookDetails(isbn);
-      if (details) await mergeBookDetails(id, details);
+      await updateBook(
+        id,
+        {
+          title,
+          author,
+          isbn,
+          pages: newer(pages, current.pages, details?.pages),
+          publishedDate: newer(publishedDate, current.published_date, details?.publishedDate),
+          language: newer(language, current.language, details?.language),
+          cover,
+        },
+        details ? new Date() : null
+      );
     }
   } catch {
     return fail('Something went wrong');

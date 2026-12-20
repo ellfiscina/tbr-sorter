@@ -13,7 +13,8 @@ import UpNext from "./components/up-next";
 export default async function Home() {
   const session = await auth();
 
-  const books = session ? await fillMissingDetails(await fetchBooks()) : [];
+  const books = session ? await fetchBooks() : [];
+  if (session) await fillMissingDetails(books);
 
   return (
     <div

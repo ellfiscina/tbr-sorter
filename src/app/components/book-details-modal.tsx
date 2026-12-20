@@ -134,8 +134,8 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
 
       <p className="text-xs text-gray-500 mb-4">
         For a cover, right-click the cover on Goodreads or Amazon and copy the image
-        address. Changing the ISBN fills empty fields, and the cover unless you pasted
-        one, from Open Library.
+        address. Changing the ISBN updates the fields you didn&apos;t change, and the
+        cover unless you pasted one, from Open Library.
       </p>
 
       {state.error && (

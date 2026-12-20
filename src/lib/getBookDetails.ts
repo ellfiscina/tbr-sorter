@@ -21,9 +21,10 @@ interface OpenLibraryEdition {
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
 
 // Open Library language keys look like "/languages/eng" (MARC codes).
-function toLanguageName(key?: string) {
-  const code = key?.split('/').pop();
-  if (!code) return null;
+// "und" (undetermined) and "zxx" (no linguistic content) mean no language.
+function toLanguageName(key?: unknown) {
+  const code = typeof key === 'string' ? key.split('/').pop() : undefined;
+  if (!code || code === 'und' || code === 'zxx') return null;
 
   try {
     return languageNames.of(code) ?? code;
@@ -32,15 +33,25 @@ function toLanguageName(key?: string) {
   }
 }
 
+// Keeps only plausible page counts, so an odd value from Open Library can't
+// break the integer column write.
+function toPages(value: unknown) {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value < 100_000
+    ? value
+    : null;
+}
+
 // "xii, 309 p." -> 309
-function parsePagination(pagination?: string) {
-  const numbers = pagination?.match(/\d+/g);
-  return numbers ? Number(numbers[numbers.length - 1]) : null;
+function parsePagination(pagination?: unknown) {
+  const numbers = typeof pagination === 'string' ? pagination.match(/\d+/g) : null;
+  return numbers ? toPages(Number(numbers[numbers.length - 1])) : null;
 }
 
 // Open Library sometimes lists -1 as a placeholder cover id.
-function toCoverUrl(covers?: number[]) {
-  const id = covers?.find(c => c > 0);
+function toCoverUrl(covers?: unknown) {
+  const id = Array.isArray(covers)
+    ? covers.find((c) => Number.isInteger(c) && c > 0)
+    : undefined;
   return id ? `${OPEN_LIBRARY_COVERS}/${id}-L.jpg` : null;
 }
 
@@ -68,8 +79,11 @@ export async function getBookDetails(isbn: string): Promise<BookDetails | null> 
     const edition = (await res.json()) as OpenLibraryEdition;
 
     return {
-      pages: edition.number_of_pages ?? parsePagination(edition.pagination),
-      publishedDate: edition.publish_date ?? null,
+      pages: toPages(edition.number_of_pages) ?? parsePagination(edition.pagination),
+      publishedDate:
+        typeof edition.publish_date === 'string' && edition.publish_date.trim()
+          ? edition.publish_date.trim()
+          : null,
       language: toLanguageName(edition.languages?.[0]?.key),
       cover: toCoverUrl(edition.covers),
     };
