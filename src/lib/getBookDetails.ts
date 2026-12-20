@@ -5,7 +5,7 @@ const OPEN_LIBRARY_COVERS = 'https://covers.openlibrary.org/b/id';
 
 const NOT_FOUND: BookDetails = {
   pages: null,
-  publishedDate: null,
+  publishedYear: null,
   language: null,
   cover: null,
 };
@@ -39,6 +39,15 @@ function toPages(value: unknown) {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 && value < 100_000
     ? value
     : null;
+}
+
+// Open Library dates are free text ("2003", "Sep 01, 2003", "c1990"): keep
+// the first four-digit year not glued to other digits.
+export function extractYear(value: unknown) {
+  const year = typeof value === 'string'
+    ? value.match(/(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)/)?.[1]
+    : undefined;
+  return year ? Number(year) : null;
 }
 
 // "xii, 309 p." -> 309
@@ -80,10 +89,7 @@ export async function getBookDetails(isbn: string): Promise<BookDetails | null> 
 
     return {
       pages: toPages(edition.number_of_pages) ?? parsePagination(edition.pagination),
-      publishedDate:
-        typeof edition.publish_date === 'string' && edition.publish_date.trim()
-          ? edition.publish_date.trim()
-          : null,
+      publishedYear: extractYear(edition.publish_date),
       language: toLanguageName(edition.languages?.[0]?.key),
       cover: toCoverUrl(edition.covers),
     };

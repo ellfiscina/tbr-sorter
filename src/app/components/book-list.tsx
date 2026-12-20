@@ -7,7 +7,13 @@ import { Book } from '@/lib/types';
 
 import BookItem from './book-item';
 
-const BookList = ({ initialBooks }: { initialBooks: Book[] }) => {
+interface BookListProps {
+  initialBooks: Book[];
+  // False while the books are sorted for display: a drag would save that order.
+  canDrag: boolean;
+}
+
+const BookList = ({ initialBooks, canDrag }: BookListProps) => {
   const [books, setBooks] = useState(initialBooks);
   const [prevInitialBooks, setPrevInitialBooks] = useState(initialBooks);
 
@@ -67,6 +73,7 @@ const BookList = ({ initialBooks }: { initialBooks: Book[] }) => {
           index={index}
           totalBooks={books.length}
           moveBook={moveBook}
+          canDrag={canDrag}
         />
       ))}
     </div>

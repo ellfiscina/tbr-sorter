@@ -20,6 +20,8 @@ interface BookItemProps {
   index: number;
   totalBooks: number;
   moveBook: (dragIndex: number, hoverIndex: number) => void;
+  // False while the list is sorted for display: dragging would save that order.
+  canDrag: boolean;
 }
 
 interface DragItem {
@@ -27,7 +29,7 @@ interface DragItem {
   type: 'book';
 }
 
-const BookItem = ({ book, index, totalBooks, moveBook } : BookItemProps) => {
+const BookItem = ({ book, index, totalBooks, moveBook, canDrag } : BookItemProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const dragRef = useRef<HTMLDivElement>(null);
 
@@ -88,6 +90,7 @@ const BookItem = ({ book, index, totalBooks, moveBook } : BookItemProps) => {
 
   const [{ isDragging }, drag, preview] = useDrag({
     type: 'book',
+    canDrag,
     item: () => {
       return { id: book.id, index };
     },
@@ -110,10 +113,13 @@ const BookItem = ({ book, index, totalBooks, moveBook } : BookItemProps) => {
       role="listitem"
       aria-label={`${book.title} by ${book.author}, position ${index + 1} of ${totalBooks}`}
     >
+      {/* Hidden, not removed, while sorted: react-dnd stays attached to this
+          element, and a re-created handle would no longer drag. */}
       <div
         ref={dragRef}
-        className="mr-3 p-3 md:p-0 cursor-grab active:cursor-grabbing touch-none"
+        className={`mr-3 p-3 md:p-0 cursor-grab active:cursor-grabbing touch-none ${canDrag ? '' : 'hidden'}`}
         aria-label="Drag to reorder"
+        aria-hidden={!canDrag}
         role="img"
       >
         <GripVertical

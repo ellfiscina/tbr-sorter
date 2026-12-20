@@ -3,12 +3,11 @@ import { fetchBooks, fillMissingDetails } from "@/lib/data";
 
 import AddBookModal from "./components/add-book-modal";
 import BookDetailsModal from "./components/book-details-modal";
-import BookList from "./components/book-list";
 import CallToAction from "./components/call-to-action";
 import Header from "./components/header";
 import LoginOverlay from "./components/login-overlay";
 import Notification from "./components/notification";
-import UpNext from "./components/up-next";
+import ReadingQueue from "./components/reading-queue";
 
 export default async function Home() {
   const session = await auth();
@@ -26,17 +25,7 @@ export default async function Home() {
         <div className="bg-white rounded-[2rem] shadow-2xl overflow-hidden border-[6px] border-accent">
           <Header email={session?.user.email ?? ""} />
 
-          {books.length > 0 ? (
-            <UpNext nextBook={books[0]} books={books} />
-          ) : (
-            <CallToAction />
-          )}
-
-          {books.length > 1 && (
-            <div className="p-6 pt-0">
-              <BookList initialBooks={books.slice(1)} />
-            </div>
-          )}
+          {books.length > 0 ? <ReadingQueue books={books} /> : <CallToAction />}
         </div>
       </div>
 

@@ -31,9 +31,10 @@ psql "$POSTGRES_URL" -f db/migrations/001_add_book_details.sql
 
 ```bash
 psql "$POSTGRES_URL" -f db/migrations/002_add_book_cover.sql
+psql "$POSTGRES_URL" -f db/migrations/003_published_year.sql
 ```
 
-These add `pages`, `published_date`, `language`, `cover` and `details_fetched_at` to
+These add `pages`, `published_year`, `language`, `cover` and `details_fetched_at` to
 `book`. New books get these from Open Library when they are added with an ISBN;
 existing books are looked up in the background after the next page load and show their details from the load after that.
 

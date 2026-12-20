@@ -60,7 +60,7 @@ export async function editBook(
 
   const coverInput = text(formData, 'cover');
 
-  const fields = ['title', 'author', 'isbn', 'pages', 'published_date', 'language', 'cover'];
+  const fields = ['title', 'author', 'isbn', 'pages', 'published_year', 'language', 'cover'];
   const values = Object.fromEntries(
     fields.map((name) => [name, formData.get(name)?.toString() ?? ''])
   );
@@ -74,6 +74,13 @@ export async function editBook(
     return fail('Pages must be a whole number above 0');
   }
 
+  const yearText = text(formData, 'published_year');
+  const publishedYear = yearText ? Number(yearText) : null;
+  const latestYear = new Date().getFullYear() + 5;
+  if (publishedYear !== null && (!Number.isInteger(publishedYear) || publishedYear < 1000 || publishedYear > latestYear)) {
+    return fail(`Published must be a year between 1000 and ${latestYear}`);
+  }
+
   if (coverInput && !isAllowedCoverUrl(coverInput)) {
     return fail('Cover must be a Goodreads or Amazon image link (m.media-amazon.com)');
   }
@@ -83,13 +90,12 @@ export async function editBook(
     if (!current) return fail('Book not found');
 
     const isbnChanged = (current.isbn || null) !== isbn;
-    const publishedDate = text(formData, 'published_date');
     const language = text(formData, 'language');
 
     if (!isbnChanged) {
       await updateBook(
         id,
-        { title, author, isbn, pages, publishedDate, language, cover: coverInput },
+        { title, author, isbn, pages, publishedYear, language, cover: coverInput },
         undefined
       );
     } else {
@@ -113,7 +119,7 @@ export async function editBook(
           author,
           isbn,
           pages: newer(pages, current.pages, details?.pages),
-          publishedDate: newer(publishedDate, current.published_date, details?.publishedDate),
+          publishedYear: newer(publishedYear, current.published_year, details?.publishedYear),
           language: newer(language, current.language, details?.language),
           cover,
         },

@@ -8,14 +8,14 @@ export interface Book {
     isbn?: string;
     cover?: string | null;
     pages?: number | null;
-    published_date?: string | null;
+    published_year?: number | null;
     language?: string | null;
     details_fetched_at?: Date | null;
 }
 
 export interface BookDetails {
     pages: number | null;
-    publishedDate: string | null;
+    publishedYear: number | null;
     language: string | null;
     cover: string | null;
 }
