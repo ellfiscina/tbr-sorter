@@ -292,7 +292,7 @@ const AddBookModal = () => {
             />
           </div>
 
-          <div className="mb-6">
+          <div className="mb-4">
             <label htmlFor="isbn" className="block text-sm text-gray-700 mb-2">
               ISBN to find image <span className="text-gray-500">(optional)</span>
             </label>
@@ -306,6 +306,19 @@ const AddBookModal = () => {
               placeholder="9780439554930"
             />
           </div>
+
+          <div className="mb-6">
+            <label htmlFor="in_series" className="flex items-center gap-3 cursor-pointer select-none text-sm text-gray-700">
+              <input
+                id="in_series"
+                name="in_series"
+                type="checkbox"
+                className="w-5 h-5 rounded accent-primary cursor-pointer"
+              />
+              Part of a series
+            </label>
+          </div>
+
           <div className="flex gap-3">
             <button
               type="button"

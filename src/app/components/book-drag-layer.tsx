@@ -7,7 +7,7 @@ import { useDragLayer } from 'react-dnd';
 
 import { Book } from '@/lib/types';
 
-import BookCover from './book-cover';
+import StackedCover from './stacked-cover';
 
 export interface BookDragItem {
   id: string;
@@ -73,16 +73,14 @@ const BookDragLayer = () => {
           transform: `translateY(${offset.y}px)`,
         }}
       >
-        <div className="animate-lift bg-white rounded-2xl flex items-center p-4 shadow-2xl ring-2 ring-accent">
-          <div className="mr-3 p-3 md:p-0 rounded-xl bg-blush/40">
-            <GripVertical className="w-5 h-5 text-primary" />
-          </div>
-          <div className="w-12 h-16 rounded-lg mr-3 flex items-center justify-center flex-shrink-0 overflow-hidden shadow-sm bg-primary">
-            <BookCover cover={book.cover} width={48} height={64} iconSize={6} />
-          </div>
+        <div className="animate-lift bg-white rounded-2xl flex items-center gap-3.5 py-3 pl-4 pr-1 shadow-2xl ring-2 ring-primary">
+          <StackedCover cover={book.cover} inSeries={book.in_series} width={44} height={60} iconSize={5} />
           <div className="flex-1 min-w-0">
             <div className="text-gray-900 truncate">{book.title}</div>
             <div className="text-sm text-gray-500 truncate">{book.author}</div>
+          </div>
+          <div className="p-3 text-primary">
+            <GripVertical className="w-5 h-5" />
           </div>
         </div>
       </div>

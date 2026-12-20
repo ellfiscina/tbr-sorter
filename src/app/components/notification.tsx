@@ -45,6 +45,15 @@ const Notification = () => {
             {getIcon(notification.type)}
           </div>
           <p className="flex-1 text-sm">{notification.message}</p>
+          {notification.action && (
+            <button
+              type="button"
+              onClick={notification.action.onClick}
+              className="cursor-pointer flex-shrink-0 px-3 py-1.5 -my-1 rounded-xl bg-white/20 hover:bg-white/30 active:bg-white/40 text-sm font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-white"
+            >
+              {notification.action.label}
+            </button>
+          )}
           <button
             onClick={() => clearNotification()}
             className="flex-shrink-0 w-6 h-6 rounded-full hover:bg-white/20 active:bg-white/30 transition-colors flex items-center justify-center"

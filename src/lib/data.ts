@@ -108,7 +108,8 @@ export async function createBook(
   title: string,
   author: string,
   isbn?: string,
-  details?: BookDetails | null
+  details?: BookDetails | null,
+  inSeries = false
 ) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
@@ -117,7 +118,7 @@ export async function createBook(
     const result = await sql<Book[]>`
       INSERT INTO book (
         user_id, title, author, isbn, "order",
-        pages, published_year, language, cover, details_fetched_at
+        pages, published_year, language, cover, details_fetched_at, in_series
       )
       VALUES (
         ${session.user.id},
@@ -129,7 +130,8 @@ export async function createBook(
         ${details?.publishedYear ?? null},
         ${details?.language ?? null},
         ${details?.cover ?? null},
-        ${details ? new Date() : null}
+        ${details ? new Date() : null},
+        ${inSeries}
       )
       RETURNING *`;
 
@@ -140,6 +142,21 @@ export async function createBook(
   }
 }
 
+// A removed book, checked field by field before it goes back in.
+export interface RestorableBook {
+  id: string;
+  title: string;
+  author: string;
+  isbn: string | null;
+  order: number;
+  pages: number | null;
+  publishedYear: number | null;
+  language: string | null;
+  cover: string | null;
+  inSeries: boolean;
+  detailsFetchedAt: Date | null;
+}
+
 export interface BookEdit {
   title: string;
   author: string;
@@ -148,6 +165,7 @@ export interface BookEdit {
   publishedYear: number | null;
   language: string | null;
   cover: string | null;
+  inSeries: boolean;
 }
 
 // Saves the user's edits. detailsFetchedAt: undefined keeps the lookup marker
@@ -170,6 +188,7 @@ export async function updateBook(
           published_year = ${edit.publishedYear},
           language = ${edit.language},
           cover = ${edit.cover},
+          in_series = ${edit.inSeries},
           details_fetched_at = ${
             detailsFetchedAt === undefined ? sql`details_fetched_at` : detailsFetchedAt
           }
@@ -188,12 +207,51 @@ export async function deleteBook(id: string) {
   if (!session?.user?.id) throw new Error('Unauthorized');
 
   try {
-    await sql`
+    // The removed row goes back to the browser, which can hand it to
+    // restoreBook to undo the removal.
+    const result = await sql<Book[]>`
       DELETE FROM book
-      WHERE id = ${id} AND user_id = ${session.user.id}`;
+      WHERE id = ${id} AND user_id = ${session.user.id}
+      RETURNING *`;
+    return result[0] ?? null;
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to delete book.');
+  }
+}
+
+// Puts a removed book back where it was. If another book has taken its
+// position since, that one and those after it move down one place.
+export async function restoreBook(book: RestorableBook) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
+  const userId = session.user.id;
+
+  try {
+    return await sql.begin(async (tx) => {
+      await tx`
+        UPDATE book SET "order" = "order" + 1
+        WHERE user_id = ${userId}
+          AND "order" >= ${book.order}
+          AND EXISTS (SELECT 1 FROM book WHERE user_id = ${userId} AND "order" = ${book.order})`;
+
+      const result = await tx`
+        INSERT INTO book (
+          id, user_id, title, author, isbn, "order",
+          pages, published_year, language, cover, in_series, details_fetched_at
+        )
+        VALUES (
+          ${book.id}, ${userId}, ${book.title}, ${book.author}, ${book.isbn}, ${book.order},
+          ${book.pages}, ${book.publishedYear}, ${book.language}, ${book.cover},
+          ${book.inSeries}, ${book.detailsFetchedAt}
+        )
+        ON CONFLICT (id) DO NOTHING
+        RETURNING id`;
+      return result.length > 0;
+    });
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to restore book.');
   }
 }
 

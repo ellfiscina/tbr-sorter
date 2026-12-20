@@ -2,20 +2,22 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react';
 
-import { Pencil, X } from 'lucide-react';
+import { Layers, Pencil, Trash2, X } from 'lucide-react';
 import { useFormStatus } from 'react-dom';
 
 import { useBookDetails } from '@/contexts/book-details-context';
 import { useNotification } from '@/contexts/notification-context';
 import { editBook, EditBookState } from '@/lib/actions';
 import { Book } from '@/lib/types';
+import { useRemoveBook } from '@/lib/useRemoveBook';
 
-import BookCover from './book-cover';
+import StackedCover from './stacked-cover';
 
 const inputClass =
   'w-full px-4 py-2 bg-white rounded-2xl border-3 border-primary focus:outline-none focus:ring-4 focus:ring-accent/30 focus:border-accent transition-all shadow-sm';
 
 const BookView = ({ book, onEdit }: { book: Book; onEdit: () => void }) => {
+  const removeWithUndo = useRemoveBook();
   const details = [
     { label: 'Pages', value: book.pages ?? '—' },
     { label: 'Published', value: book.published_year ?? '—' },
@@ -26,18 +28,26 @@ const BookView = ({ book, onEdit }: { book: Book; onEdit: () => void }) => {
   return (
     <div className="p-6">
       <div className="flex flex-col sm:flex-row gap-6 items-center sm:items-start">
-        <div
-          className="bg-primary w-32 h-44 rounded-2xl flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xl"
-          aria-hidden="true"
-        >
-          <BookCover cover={book.cover} width={128} height={176} iconSize={16} />
-        </div>
+        <StackedCover
+          cover={book.cover}
+          inSeries={book.in_series}
+          width={128}
+          height={176}
+          iconSize={16}
+          rounded="rounded-2xl"
+        />
 
         <div className="flex-1 min-w-0 w-full">
           <h3 id="book-details-title" className="text-xl text-gray-900 break-words">
             {book.title}
           </h3>
           <p className="text-gray-600 mb-4">by {book.author}</p>
+          {book.in_series && (
+            <p className="-mt-2 mb-4 flex items-center gap-1.5 text-sm text-gray-500">
+              <Layers className="w-4 h-4" aria-hidden="true" />
+              Part of a series
+            </p>
+          )}
 
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             {details.map(({ label, value }) => (
@@ -58,6 +68,19 @@ const BookView = ({ book, onEdit }: { book: Book; onEdit: () => void }) => {
         <Pencil className="w-4 h-4" aria-hidden="true" />
         Edit
       </button>
+
+      {/* Out of the list, so it takes a deliberate tap; Undo in the toast
+          puts the book back. The modal closes once the book is gone. */}
+      <div className="mt-5 pt-4 border-t border-gray-200 flex justify-center">
+        <button
+          type="button"
+          onClick={() => removeWithUndo(book, 'Book removed')}
+          className="cursor-pointer px-4 py-2.5 rounded-xl text-secondary hover:bg-secondary/10 active:scale-95 transition-all flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-secondary"
+        >
+          <Trash2 className="w-4 h-4" aria-hidden="true" />
+          Remove from list
+        </button>
+      </div>
     </div>
   );
 };
@@ -130,6 +153,19 @@ const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
             />
           </div>
         ))}
+      </div>
+
+      <div className="mb-4">
+        <label htmlFor="edit-in_series" className="flex items-center gap-3 cursor-pointer select-none text-sm text-gray-700">
+          <input
+            id="edit-in_series"
+            name="in_series"
+            type="checkbox"
+            defaultChecked={state.values ? state.values.in_series === 'on' : Boolean(book.in_series)}
+            className="w-5 h-5 rounded accent-primary cursor-pointer"
+          />
+          Part of a series
+        </label>
       </div>
 
       <p className="text-xs text-gray-500 mb-4">

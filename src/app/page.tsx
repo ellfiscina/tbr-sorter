@@ -21,8 +21,8 @@ export default async function Home() {
         !session ? "pointer-events-none select-none" : ""
       }`}
     >
-      <div className="w-full max-w-2xl">
-        <div className="bg-white rounded-[2rem] shadow-2xl overflow-hidden border-[6px] border-accent">
+      <div className="w-full max-w-2xl lg:max-w-5xl">
+        <div className="bg-white rounded-[1.75rem] shadow-xl overflow-clip">
           <Header email={session?.user.email ?? ""} />
 
           {books.length > 0 ? <ReadingQueue books={books} /> : <CallToAction />}
