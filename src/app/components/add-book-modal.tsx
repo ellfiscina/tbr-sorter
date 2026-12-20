@@ -34,6 +34,10 @@ const AddBookModal = () => {
   const modalRef = useRef<HTMLDivElement>(null);
   const firstInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  // The last result already acted on. `state` keeps its value after the modal
+  // closes, so without this the effect re-ran on reopen (closeModal is a new
+  // function each render), showed "added" again and closed the modal.
+  const handledState = useRef(state);
 
   useEffect(() => {
     if (isOpen) {
@@ -55,6 +59,9 @@ const AddBookModal = () => {
   }, [isOpen, closeModal]);
 
   useEffect(() => {
+    if (state === handledState.current) return;
+    handledState.current = state;
+
     if (state.success === true) {
       showNotification('Book added with success', 'success');
       formRef.current?.reset();
@@ -64,7 +71,7 @@ const AddBookModal = () => {
     if (state.success === false) {
       showNotification('Something went wrong', 'error');
     }
-  }, [state.success, showNotification, closeModal]);
+  }, [state, showNotification, closeModal]);
 
   if (!isOpen) return null;
 
