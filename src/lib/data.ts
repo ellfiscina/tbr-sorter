@@ -23,28 +23,88 @@ export async function fetchBooks() {
   }
 }
 
+// Runs fn over items with at most `limit` running at once, so a long list
+// doesn't fire hundreds of requests at Open Library together.
+async function mapWithLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+// Looks up a book on Open Library and fills its empty fields. Returns the
+// updated book, or null if the lookup could not be completed.
+async function lookUpAndMerge(book: Book) {
+  if (!book.isbn) return null;
+
+  const details = await getBookDetails(book.isbn);
+  if (!details) return null;
+
+  return mergeBookDetails(book.id, details);
+}
+
 // Looks up books that have an ISBN but no completed lookup yet (added before
 // these columns existed, or whose lookup failed) and saves what it finds.
 export async function fillMissingDetails(books: Book[]) {
-  return Promise.all(
-    books.map(async (book) => {
-      if (!book.isbn || book.details_fetched_at) return book;
+  return mapWithLimit(books, 5, async (book) => {
+    if (!book.isbn || book.details_fetched_at) return book;
+    return (await lookUpAndMerge(book)) ?? book;
+  });
+}
 
-      const details = await getBookDetails(book.isbn);
-      if (!details) return book;
+// Looks up every book with an ISBN that is missing any detail, including books
+// looked up before. Returns how many were checked and how many gained details.
+export async function refreshMissingDetails() {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
 
-      await updateBookDetails(book.id, details);
+  const books = await sql<Book[]>`
+    SELECT *
+    FROM book
+    WHERE user_id = ${session.user.id}
+      AND isbn IS NOT NULL AND isbn <> ''
+      AND (pages IS NULL OR published_date IS NULL OR language IS NULL OR cover IS NULL)`;
 
-      return {
-        ...book,
-        pages: details.pages,
-        published_date: details.publishedDate,
-        language: details.language,
-        cover: details.cover,
-        details_fetched_at: new Date(),
-      };
-    })
-  );
+  const results = await mapWithLimit(books, 5, async (book) => {
+    const updated = await lookUpAndMerge(book);
+    if (!updated) return { failed: true, improved: false };
+
+    const improved = (['pages', 'published_date', 'language', 'cover'] as const).some(
+      (field) => book[field] == null && updated[field] != null
+    );
+    return { failed: false, improved };
+  });
+
+  return {
+    checked: books.length,
+    improved: results.filter((r) => r.improved).length,
+    failed: results.filter((r) => r.failed).length,
+  };
+}
+
+export async function fetchBook(id: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
+
+  try {
+    const result = await sql<Book[]>`
+      SELECT *
+      FROM book
+      WHERE id = ${id} AND user_id = ${session.user.id}`;
+
+    return result[0] ?? null;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to fetch the book.');
+  }
 }
 
 export async function createBook(
@@ -83,19 +143,60 @@ export async function createBook(
   }
 }
 
-export async function updateBookDetails(id: string, details: BookDetails) {
+export interface BookEdit {
+  title: string;
+  author: string;
+  isbn: string | null;
+  pages: number | null;
+  publishedDate: string | null;
+  language: string | null;
+}
+
+// Saves the user's edits. When the ISBN changes, the cover and lookup marker
+// are cleared, since they belonged to the old edition.
+export async function updateBook(id: string, edit: BookEdit, isbnChanged: boolean) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
 
   try {
-    await sql`
+    const result = await sql<Book[]>`
       UPDATE book
-      SET pages = ${details.pages},
-          published_date = ${details.publishedDate},
-          language = ${details.language},
-          cover = ${details.cover},
+      SET title = ${edit.title},
+          author = ${edit.author},
+          isbn = ${edit.isbn},
+          pages = ${edit.pages},
+          published_date = ${edit.publishedDate},
+          language = ${edit.language},
+          cover = ${isbnChanged ? null : sql`cover`},
+          details_fetched_at = ${isbnChanged ? null : sql`details_fetched_at`}
+      WHERE id = ${id} AND user_id = ${session.user.id}
+      RETURNING *`;
+
+    return result[0] ?? null;
+  } catch (error) {
+    console.error('Database Error:', error);
+    throw new Error('Failed to update book.');
+  }
+}
+
+// Fills only the fields that are empty, so a lookup never overwrites what the
+// user typed in.
+export async function mergeBookDetails(id: string, details: BookDetails) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error('Unauthorized');
+
+  try {
+    const result = await sql<Book[]>`
+      UPDATE book
+      SET pages = COALESCE(pages, ${details.pages}),
+          published_date = COALESCE(published_date, ${details.publishedDate}),
+          language = COALESCE(language, ${details.language}),
+          cover = COALESCE(cover, ${details.cover}),
           details_fetched_at = now()
-      WHERE id = ${id} AND user_id = ${session.user.id}`;
+      WHERE id = ${id} AND user_id = ${session.user.id}
+      RETURNING *`;
+
+    return result[0] ?? null;
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to update book details.');

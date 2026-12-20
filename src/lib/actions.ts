@@ -2,8 +2,24 @@
 
 import { refresh } from 'next/cache';
 
-import { createBook, deleteBook, updateBooksOrder } from './data';
+import {
+  createBook,
+  deleteBook,
+  fetchBook,
+  mergeBookDetails,
+  refreshMissingDetails,
+  updateBook,
+  updateBooksOrder,
+} from './data';
 import { getBookDetails } from './getBookDetails';
+
+export interface EditBookState {
+  success: boolean | null;
+  error?: string;
+}
+
+const text = (formData: FormData, name: string) =>
+  formData.get(name)?.toString().trim() || null;
 
 export async function addBook(
   prevState: { success: boolean | null },
@@ -29,6 +45,65 @@ export async function addBook(
 
   refresh();
   return { success: true };
+}
+
+export async function editBook(
+  prevState: EditBookState,
+  formData: FormData
+): Promise<EditBookState> {
+  const id = text(formData, 'id');
+  const title = text(formData, 'title');
+  const author = text(formData, 'author');
+  const isbn = text(formData, 'isbn');
+  const pagesText = text(formData, 'pages');
+
+  if (!id) return { success: false, error: 'Something went wrong' };
+  if (!title || !author) {
+    return { success: false, error: 'Title and author are required' };
+  }
+
+  const pages = pagesText ? Number(pagesText) : null;
+  if (pages !== null && (!Number.isInteger(pages) || pages <= 0)) {
+    return { success: false, error: 'Pages must be a whole number above 0' };
+  }
+
+  try {
+    const current = await fetchBook(id);
+    if (!current) return { success: false, error: 'Book not found' };
+
+    const isbnChanged = (current.isbn || null) !== isbn;
+
+    await updateBook(
+      id,
+      {
+        title,
+        author,
+        isbn,
+        pages,
+        publishedDate: text(formData, 'published_date'),
+        language: text(formData, 'language'),
+      },
+      isbnChanged
+    );
+
+    // A new ISBN gets the new edition's cover and fills any fields left empty.
+    // If the lookup fails, the next page load tries again.
+    if (isbnChanged && isbn) {
+      const details = await getBookDetails(isbn);
+      if (details) await mergeBookDetails(id, details);
+    }
+  } catch {
+    return { success: false, error: 'Something went wrong' };
+  }
+
+  refresh();
+  return { success: true };
+}
+
+export async function refreshDetails() {
+  const result = await refreshMissingDetails();
+  if (result.improved > 0) refresh();
+  return result;
 }
 
 export async function removeBook(id: string) {

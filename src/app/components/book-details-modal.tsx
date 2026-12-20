@@ -1,19 +1,175 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useActionState, useEffect, useRef, useState } from 'react';
 
-import { X } from 'lucide-react';
+import { Pencil, X } from 'lucide-react';
+import { useFormStatus } from 'react-dom';
 
 import { useBookDetails } from '@/contexts/book-details-context';
+import { useNotification } from '@/contexts/notification-context';
+import { editBook, EditBookState } from '@/lib/actions';
 import { Book } from '@/lib/types';
 
 import BookCover from './book-cover';
+
+const inputClass =
+  'w-full px-4 py-2 bg-white rounded-2xl border-3 border-primary focus:outline-none focus:ring-4 focus:ring-accent/30 focus:border-accent transition-all shadow-sm';
+
+const BookView = ({ book, onEdit }: { book: Book; onEdit: () => void }) => {
+  const details = [
+    { label: 'Pages', value: book.pages ?? '—' },
+    { label: 'Published', value: book.published_date ?? '—' },
+    { label: 'Language', value: book.language ?? '—' },
+    { label: 'ISBN', value: book.isbn || '—' },
+  ];
+
+  return (
+    <div className="p-6">
+      <div className="flex flex-col sm:flex-row gap-6 items-center sm:items-start">
+        <div
+          className="bg-primary w-32 h-44 rounded-2xl flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xl"
+          aria-hidden="true"
+        >
+          <BookCover cover={book.cover} width={128} height={176} iconSize={16} />
+        </div>
+
+        <div className="flex-1 min-w-0 w-full">
+          <h3 id="book-details-title" className="text-xl text-gray-900 break-words">
+            {book.title}
+          </h3>
+          <p className="text-gray-600 mb-4">by {book.author}</p>
+
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+            {details.map(({ label, value }) => (
+              <div key={label} className="contents">
+                <dt className="text-gray-500">{label}</dt>
+                <dd className="text-gray-900 break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onEdit}
+        className="cursor-pointer mt-6 w-full px-5 py-3 bg-white text-gray-700 rounded-2xl hover:bg-gray-50 active:scale-95 transition-all shadow-md border-2 border-gray-200 flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-primary"
+      >
+        <Pencil className="w-4 h-4" aria-hidden="true" />
+        Edit
+      </button>
+    </div>
+  );
+};
+
+function SaveButton() {
+  const { pending } = useFormStatus();
+
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="cursor-pointer flex-1 px-5 py-3 bg-primary text-white rounded-2xl hover:bg-primary/90 active:scale-95 disabled:bg-gray-300 disabled:text-gray-500 transition-all shadow-md disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-primary"
+    >
+      {pending ? 'Saving…' : 'Save'}
+    </button>
+  );
+}
+
+const initialState: EditBookState = { success: null };
+
+const BookEditForm = ({ book, onDone }: { book: Book; onDone: () => void }) => {
+  const { showNotification } = useNotification();
+  const [state, action] = useActionState(editBook, initialState);
+  const firstInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    firstInputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (state.success) {
+      showNotification('Book updated', 'success');
+      onDone();
+    }
+  }, [state, showNotification, onDone]);
+
+  const fields = [
+    { name: 'title', label: 'Title', value: book.title, required: true },
+    { name: 'author', label: 'Author', value: book.author, required: true },
+    { name: 'isbn', label: 'ISBN', value: book.isbn },
+    { name: 'pages', label: 'Pages', value: book.pages, type: 'number' },
+    { name: 'published_date', label: 'Published', value: book.published_date },
+    { name: 'language', label: 'Language', value: book.language },
+  ];
+
+  return (
+    <form action={action} className="p-6 text-gray-600">
+      <h3 id="book-details-title" className="sr-only">
+        Edit {book.title}
+      </h3>
+      <input type="hidden" name="id" value={book.id} />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        {fields.map(({ name, label, value, required, type }, i) => (
+          <div key={name} className={i < 2 ? 'sm:col-span-2' : ''}>
+            <label htmlFor={`edit-${name}`} className="block text-sm text-gray-700 mb-1">
+              {label}
+            </label>
+            <input
+              ref={i === 0 ? firstInputRef : undefined}
+              id={`edit-${name}`}
+              name={name}
+              type={type ?? 'text'}
+              min={type === 'number' ? 1 : undefined}
+              required={required}
+              defaultValue={value ?? ''}
+              className={inputClass}
+            />
+          </div>
+        ))}
+      </div>
+
+      <p className="text-xs text-gray-500 mb-4">
+        Changing the ISBN updates the cover and fills empty fields from Open Library.
+      </p>
+
+      {state.error && (
+        <p className="text-sm text-error mb-4" role="alert">
+          {state.error}
+        </p>
+      )}
+
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={onDone}
+          className="cursor-pointer flex-1 px-5 py-3 bg-white text-gray-700 rounded-2xl hover:bg-gray-50 active:scale-95 transition-all shadow-md border-2 border-gray-200 focus:outline-none focus:ring-2 focus:ring-primary"
+        >
+          Cancel
+        </button>
+        <SaveButton />
+      </div>
+    </form>
+  );
+};
+
+const BookDetailsContent = ({ book }: { book: Book }) => {
+  const [isEditing, setIsEditing] = useState(false);
+
+  return isEditing ? (
+    <BookEditForm book={book} onDone={() => setIsEditing(false)} />
+  ) : (
+    <BookView book={book} onEdit={() => setIsEditing(true)} />
+  );
+};
 
 const BookDetailsModal = ({ books }: { books: Book[] }) => {
   const { selectedBookId, closeDetails } = useBookDetails();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const book = books.find(b => b.id === selectedBookId);
+  const isOpen = Boolean(book);
 
   // The book was removed (e.g. picked) while the modal was open.
   useEffect(() => {
@@ -21,7 +177,7 @@ const BookDetailsModal = ({ books }: { books: Book[] }) => {
   }, [selectedBookId, book, closeDetails]);
 
   useEffect(() => {
-    if (!book) return;
+    if (!isOpen) return;
     closeButtonRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -30,16 +186,9 @@ const BookDetailsModal = ({ books }: { books: Book[] }) => {
 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [book, closeDetails]);
+  }, [isOpen, closeDetails]);
 
   if (!book) return null;
-
-  const details = [
-    { label: 'Pages', value: book.pages ?? '—' },
-    { label: 'Published', value: book.published_date ?? '—' },
-    { label: 'Language', value: book.language ?? '—' },
-    { label: 'ISBN', value: book.isbn || '—' },
-  ];
 
   return (
     <div
@@ -54,7 +203,7 @@ const BookDetailsModal = ({ books }: { books: Book[] }) => {
         aria-hidden="true"
       />
 
-      <div className="relative w-full sm:max-w-md bg-cream sm:rounded-3xl shadow-2xl border-4 border-accent">
+      <div className="relative w-full sm:max-w-md max-h-[100dvh] overflow-y-auto bg-cream sm:rounded-3xl shadow-2xl border-4 border-accent">
         <div className="flex items-center justify-between px-6 py-5 border-b-4 border-accent">
           <h2 className="text-2xl text-gray-800">Book Details</h2>
           <button
@@ -67,30 +216,8 @@ const BookDetailsModal = ({ books }: { books: Book[] }) => {
           </button>
         </div>
 
-        <div className="p-6 flex flex-col sm:flex-row gap-6 items-center sm:items-start">
-          <div
-            className="bg-primary w-32 h-44 rounded-2xl flex items-center justify-center flex-shrink-0 overflow-hidden shadow-xl"
-            aria-hidden="true"
-          >
-            <BookCover cover={book.cover} width={128} height={176} iconSize={16} />
-          </div>
-
-          <div className="flex-1 min-w-0 w-full">
-            <h3 id="book-details-title" className="text-xl text-gray-900 break-words">
-              {book.title}
-            </h3>
-            <p className="text-gray-600 mb-4">by {book.author}</p>
-
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              {details.map(({ label, value }) => (
-                <div key={label} className="contents">
-                  <dt className="text-gray-500">{label}</dt>
-                  <dd className="text-gray-900 break-words">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </div>
+        {/* Keyed so switching books starts back in view mode. */}
+        <BookDetailsContent key={book.id} book={book} />
       </div>
     </div>
   );
