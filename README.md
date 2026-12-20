@@ -35,7 +35,7 @@ psql "$POSTGRES_URL" -f db/migrations/002_add_book_cover.sql
 
 These add `pages`, `published_date`, `language`, `cover` and `details_fetched_at` to
 `book`. New books get these from Open Library when they are added with an ISBN;
-existing books are looked up once, on the next page load.
+existing books are looked up in the background after the next page load and show their details from the load after that.
 
 ## Learn More
 
