@@ -1,5 +1,7 @@
 'use client'
 
+import { ReactNode } from "react";
+
 import { CheckCircle2, Shuffle } from "lucide-react";
 
 import { useBookDetails } from "@/contexts/book-details-context";
@@ -10,11 +12,17 @@ import { Book } from "@/lib/types";
 import BookCover from "./book-cover";
 
 interface UpNextProps {
+  // All books in the saved order.
   books: Book[];
+  // The book shown as Up Next: the first one in the current sort.
   nextBook: Book;
+  // Switches the view back to the saved order.
+  onShowMyOrder: () => void;
+  // Shown above the card (the sort select).
+  controls?: ReactNode;
 }
 
-const UpNext = ({ books, nextBook }: UpNextProps) => {
+const UpNext = ({ books, nextBook, onShowMyOrder, controls }: UpNextProps) => {
   const { showNotification } = useNotification();
   const { openDetails } = useBookDetails();
 
@@ -25,6 +33,15 @@ const UpNext = ({ books, nextBook }: UpNextProps) => {
     const randomBook =
       candidates[Math.floor(Math.random() * candidates.length)];
 
+    // The pick is saved as the first book of the saved order, so show that
+    // order: with a sort active the pick wouldn't appear as Up Next.
+    onShowMyOrder();
+    showNotification(`Randomly picked: ${randomBook.title} by ${randomBook.author}`, "success");
+
+    // Already first in the saved order (possible while sorted): nothing to save.
+    const savedFirst = books[0];
+    if (randomBook.id === savedFirst.id) return;
+
     const updates: typeof books = [];
     updates.push({
       ...randomBook,
@@ -32,14 +49,14 @@ const UpNext = ({ books, nextBook }: UpNextProps) => {
     });
 
     updates.push({
-      ...nextBook,
+      ...savedFirst,
       order: 1,
     });
 
     for (const book of books) {
       if (
         book.id !== randomBook.id &&
-        book.id !== nextBook.id &&
+        book.id !== savedFirst.id &&
         book.order < randomBook.order
       ) {
         updates.push({
@@ -50,7 +67,6 @@ const UpNext = ({ books, nextBook }: UpNextProps) => {
     }
 
     reorderBooks(updates);
-    showNotification(`Randomly picked: ${randomBook.title} by ${randomBook.author}`, "success");
   }
 
   const handleDelete = (id: string) => {
@@ -60,6 +76,7 @@ const UpNext = ({ books, nextBook }: UpNextProps) => {
 
   return (
     <div className="p-6 bg-gradient-to-br from-accent/5 to-blush/5">
+      {controls}
       <div
         className="bg-white rounded-3xl p-6 shadow-xl border-4 border-primary mb-6"
         role="region"
