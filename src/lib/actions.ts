@@ -8,7 +8,6 @@ import { createBook, deleteBook, fetchBook, fetchIsbns, restoreBook, updateBook,
 import { AuthorCache, getBookDetails, IsbnLookup, lookupBookByIsbn } from './getBookDetails';
 import { isValidIsbn, MAX_ISBN_BATCH, normalizeIsbn, splitIsbns } from './isbn';
 import { mapWithLimit } from './mapWithLimit';
-import { Book } from './types';
 
 export interface EditBookState {
   success: boolean | null;
@@ -222,58 +221,35 @@ export async function editBook(
   return { success: true };
 }
 
-// Returns the removed book, for Undo, or null if nothing was removed.
-export async function removeBook(id: string): Promise<Book | null> {
+// Returns whether the book was removed.
+export async function removeBook(id: string): Promise<boolean> {
   try {
     const removed = await deleteBook(id);
-    refresh();
+    if (removed) refresh();
     return removed;
   } catch {
-    return null;
+    return false;
   }
 }
 
 // Book ids are whole numbers (serial) in the app's database; UUIDs are
 // accepted too, for databases set up that way.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isBookId = (id: unknown) =>
+const toBookId = (id: unknown) =>
   (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) ||
-  (typeof id === 'string' && (/^[1-9][0-9]{0,15}$/.test(id) || UUID.test(id)));
-const textOrNull = (value: unknown, max: number) =>
-  typeof value === 'string' && value.trim() && value.length <= max ? value : null;
-const intOrNull = (value: unknown, min: number, max: number) =>
-  Number.isInteger(value) && (value as number) >= min && (value as number) <= max
-    ? (value as number)
+  (typeof id === 'string' && (/^[1-9][0-9]{0,15}$/.test(id) || UUID.test(id)))
+    ? String(id)
     : null;
 
-// Undo for removeBook. The book comes back from the browser, so every field
-// is checked again: only this user's own book can be put back, and only
-// with values the app could have saved.
-export async function undoRemoveBook(book: Book): Promise<boolean> {
-  const title = textOrNull(book?.title, 500);
-  const author = textOrNull(book?.author, 500);
-  const order = intOrNull(book?.order, 0, 1_000_000);
-  if (!isBookId(book?.id) || !title || !author || order === null) {
-    return false;
-  }
-
-  const cover = typeof book.cover === 'string' && isAllowedCoverUrl(book.cover) ? book.cover : null;
-  const fetchedAt = book.details_fetched_at ? new Date(book.details_fetched_at) : null;
+// Undo for removeBook. Only the id comes from the browser: the book itself
+// is still in the database, marked removed, and only this user's own can
+// come back.
+export async function undoRemoveBook(id: string): Promise<boolean> {
+  const bookId = toBookId(id);
+  if (!bookId) return false;
 
   try {
-    const restored = await restoreBook({
-      id: book.id,
-      title,
-      author,
-      isbn: textOrNull(book.isbn, 40),
-      order,
-      pages: intOrNull(book.pages, 1, 99_999),
-      publishedYear: intOrNull(book.published_year, 1000, 9999),
-      language: textOrNull(book.language, 100),
-      cover,
-      inSeries: book.in_series === true,
-      detailsFetchedAt: fetchedAt && !Number.isNaN(fetchedAt.getTime()) ? fetchedAt : null,
-    });
+    const restored = await restoreBook(bookId);
     if (restored) refresh();
     return restored;
   } catch {
@@ -281,7 +257,26 @@ export async function undoRemoveBook(book: Book): Promise<boolean> {
   }
 }
 
-export async function reorderBooks(books: { id: string; order: number }[]) {
-  await updateBooksOrder(books);
-  refresh()
+const MAX_REORDER = 5000;
+
+// Saves new positions. Returns whether they were saved.
+export async function reorderBooks(books: { id: string; order: number }[]): Promise<boolean> {
+  if (!Array.isArray(books) || books.length === 0 || books.length > MAX_REORDER) return false;
+
+  const moves: { id: string; order: number }[] = [];
+  for (const book of books) {
+    const id = toBookId(book?.id);
+    const order = book?.order;
+    if (!id || !Number.isInteger(order) || order < 0 || order > 1_000_000) return false;
+    moves.push({ id, order });
+  }
+
+  try {
+    await updateBooksOrder(moves);
+  } catch {
+    return false;
+  }
+
+  refresh();
+  return true;
 }

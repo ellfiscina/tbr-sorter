@@ -20,7 +20,7 @@ export function useRemoveBook() {
       const undo = async () => {
         clearNotification();
         const removed = await removal;
-        const restored = removed ? await undoRemoveBook(removed) : false;
+        const restored = removed ? await undoRemoveBook(book.id) : false;
         if (!restored) showNotification("Couldn't undo. Add the book again.", 'error');
       };
 

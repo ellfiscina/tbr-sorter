@@ -11,19 +11,21 @@ import ReadingQueue from "./components/reading-queue";
 
 export default async function Home() {
   const session = await auth();
+  // A session without a user id is one that isn't allowed in (ALLOWED_EMAILS).
+  const signedIn = Boolean(session?.user?.id);
 
-  const books = session ? await fetchBooks() : [];
-  if (session) await fillMissingDetails(books);
+  const books = signedIn ? await fetchBooks() : [];
+  if (signedIn) await fillMissingDetails(books);
 
   return (
     <div
       className={`flex min-h-screen items-center justify-center bg-cream font-sans p-4 ${
-        !session ? "pointer-events-none select-none" : ""
+        !signedIn ? "pointer-events-none select-none" : ""
       }`}
     >
       <div className="w-full max-w-2xl lg:max-w-5xl">
         <div className="bg-white rounded-[1.75rem] shadow-xl overflow-clip">
-          <Header email={session?.user.email ?? ""} />
+          <Header email={signedIn ? session?.user.email ?? "" : ""} />
 
           {books.length > 0 ? <ReadingQueue books={books} /> : <CallToAction />}
         </div>
@@ -33,7 +35,7 @@ export default async function Home() {
       <BookDetailsModal books={books} />
       <Notification />
 
-      {!session && <LoginOverlay />}
+      {!signedIn && <LoginOverlay />}
     </div>
   );
 }

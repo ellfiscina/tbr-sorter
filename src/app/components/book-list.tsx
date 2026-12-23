@@ -50,8 +50,9 @@ interface BookListProps {
   initialBooks: Book[];
   // False while the books are sorted for display: a drag would save that order.
   canDrag: boolean;
-  // Saves the queue in the order shown, once a drag ends.
-  onReorder: (books: Book[]) => void;
+  // Saves the queue in the order shown, once a drag ends. Resolves to whether
+  // it was saved.
+  onReorder: (books: Book[]) => Promise<boolean>;
 }
 
 const BookList = ({ initialBooks, canDrag, onReorder }: BookListProps) => {
@@ -59,6 +60,8 @@ const BookList = ({ initialBooks, canDrag, onReorder }: BookListProps) => {
   const [prevInitialBooks, setPrevInitialBooks] = useState(initialBooks);
   const [isDragging, setIsDragging] = useState(false);
   const [hasUnsavedMove, setHasUnsavedMove] = useState(false);
+  // Counts saves, so a failed save only undoes the move if no later one started.
+  const saveCount = useRef(0);
 
   // Pick up fresh server data (after add/delete/reorder triggers refresh()).
   // Held while a drag is in progress or not yet saved: the refresh from the
@@ -94,7 +97,13 @@ const BookList = ({ initialBooks, canDrag, onReorder }: BookListProps) => {
 
     const moved = books.some((book, i) => book.id !== initialBooks[i]?.id);
     if (moved) {
-      onReorder(books);
+      const save = ++saveCount.current;
+      const savedOrder = initialBooks;
+      // Not saved: go back to the order the server has, rather than showing
+      // one that will be gone on the next load.
+      onReorder(books).then((saved) => {
+        if (!saved && save === saveCount.current) setBooks(savedOrder);
+      });
     } else {
       setBooks(initialBooks);
     }

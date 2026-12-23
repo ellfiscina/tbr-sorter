@@ -18,7 +18,7 @@ export async function fetchBooks() {
     return await sql<Book[]>`
       SELECT *
       FROM book
-      WHERE user_id = ${session.user.id}
+      WHERE user_id = ${session.user.id} AND deleted_at IS NULL
       ORDER BY book.order`;
   } catch (error) {
     console.error('Database Error:', error);
@@ -71,7 +71,8 @@ async function mergeLookedUpDetails(
     WHERE id = ${id}
       AND user_id = ${userId}
       AND isbn = ${isbn}
-      AND details_fetched_at IS NULL`;
+      AND details_fetched_at IS NULL
+      AND deleted_at IS NULL`;
 }
 
 export async function fetchBook(id: string) {
@@ -82,7 +83,7 @@ export async function fetchBook(id: string) {
     const result = await sql<Book[]>`
       SELECT *
       FROM book
-      WHERE id = ${id} AND user_id = ${session.user.id}`;
+      WHERE id = ${id} AND user_id = ${session.user.id} AND deleted_at IS NULL`;
 
     return result[0] ?? null;
   } catch (error) {
@@ -99,7 +100,7 @@ export async function fetchIsbns() {
   const rows = await sql<{ isbn: string }[]>`
     SELECT upper(regexp_replace(isbn, '[^0-9Xx]', '', 'g')) AS isbn
     FROM book
-    WHERE user_id = ${session.user.id} AND isbn IS NOT NULL`;
+    WHERE user_id = ${session.user.id} AND isbn IS NOT NULL AND deleted_at IS NULL`;
 
   return new Set(rows.map((row) => row.isbn));
 }
@@ -125,7 +126,7 @@ export async function createBook(
         ${title},
         ${author},
         ${isbn || null},
-        (SELECT COALESCE(MAX("order"), 0) + 1 FROM book WHERE user_id = ${session.user.id}),
+        (SELECT COALESCE(MAX("order"), 0) + 1 FROM book WHERE user_id = ${session.user.id} AND deleted_at IS NULL),
         ${details?.pages ?? null},
         ${details?.publishedYear ?? null},
         ${details?.language ?? null},
@@ -140,21 +141,6 @@ export async function createBook(
     console.error('Database Error:', error);
     throw new Error('Failed to create book.');
   }
-}
-
-// A removed book, checked field by field before it goes back in.
-export interface RestorableBook {
-  id: string | number;
-  title: string;
-  author: string;
-  isbn: string | null;
-  order: number;
-  pages: number | null;
-  publishedYear: number | null;
-  language: string | null;
-  cover: string | null;
-  inSeries: boolean;
-  detailsFetchedAt: Date | null;
 }
 
 export interface BookEdit {
@@ -192,7 +178,7 @@ export async function updateBook(
           details_fetched_at = ${
             detailsFetchedAt === undefined ? sql`details_fetched_at` : detailsFetchedAt
           }
-      WHERE id = ${id} AND user_id = ${session.user.id}
+      WHERE id = ${id} AND user_id = ${session.user.id} AND deleted_at IS NULL
       RETURNING *`;
 
     return result[0] ?? null;
@@ -202,52 +188,58 @@ export async function updateBook(
   }
 }
 
+// Marks the book removed rather than deleting it, so Undo can bring it back.
+// Books removed more than a day ago are deleted for good on the way.
+// Returns whether a book was removed.
 export async function deleteBook(id: string) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
+  const userId = session.user.id;
 
   try {
-    // The removed row goes back to the browser, which can hand it to
-    // restoreBook to undo the removal.
-    const result = await sql<Book[]>`
+    const result = await sql`
+      UPDATE book SET deleted_at = now()
+      WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NULL
+      RETURNING id`;
+
+    await sql`
       DELETE FROM book
-      WHERE id = ${id} AND user_id = ${session.user.id}
-      RETURNING *`;
-    return result[0] ?? null;
+      WHERE user_id = ${userId} AND deleted_at < now() - interval '1 day'`;
+
+    return result.length > 0;
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to delete book.');
   }
 }
 
-// Puts a removed book back where it was. If another book has taken its
-// position since, that one and those after it move down one place.
-export async function restoreBook(book: RestorableBook) {
+// Undo for deleteBook: puts a removed book back where it was. If another book
+// has taken its position since, that one and those after it move down one.
+export async function restoreBook(id: string) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
   const userId = session.user.id;
 
   try {
     return await sql.begin(async (tx) => {
+      const [removed] = await tx<{ order: number }[]>`
+        SELECT "order" FROM book
+        WHERE id = ${id} AND user_id = ${userId} AND deleted_at IS NOT NULL
+        FOR UPDATE`;
+      if (!removed) return false;
+
       await tx`
         UPDATE book SET "order" = "order" + 1
         WHERE user_id = ${userId}
-          AND "order" >= ${book.order}
-          AND EXISTS (SELECT 1 FROM book WHERE user_id = ${userId} AND "order" = ${book.order})`;
+          AND deleted_at IS NULL
+          AND "order" >= ${removed.order}
+          AND EXISTS (
+            SELECT 1 FROM book
+            WHERE user_id = ${userId} AND deleted_at IS NULL AND "order" = ${removed.order}
+          )`;
 
-      const result = await tx`
-        INSERT INTO book (
-          id, user_id, title, author, isbn, "order",
-          pages, published_year, language, cover, in_series, details_fetched_at
-        )
-        VALUES (
-          ${book.id}, ${userId}, ${book.title}, ${book.author}, ${book.isbn}, ${book.order},
-          ${book.pages}, ${book.publishedYear}, ${book.language}, ${book.cover},
-          ${book.inSeries}, ${book.detailsFetchedAt}
-        )
-        ON CONFLICT (id) DO NOTHING
-        RETURNING id`;
-      return result.length > 0;
+      await tx`UPDATE book SET deleted_at = NULL WHERE id = ${id} AND user_id = ${userId}`;
+      return true;
     });
   } catch (error) {
     console.error('Database Error:', error);
@@ -255,34 +247,20 @@ export async function restoreBook(book: RestorableBook) {
   }
 }
 
-export async function updateBookOrder(bookId: string, newOrder: number) {
+// Saves new positions in one statement. Ids are compared as text, so this
+// works whether the id column is a number or a UUID.
+export async function updateBooksOrder(books: { id: string; order: number }[]) {
   const session = await auth();
   if (!session?.user?.id) throw new Error('Unauthorized');
 
   try {
     await sql`
       UPDATE book
-      SET "order" = ${newOrder}
-      WHERE id = ${bookId} AND user_id = ${session.user.id}`;
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to update book order.');
-  }
-}
-
-export async function updateBooksOrder(books: { id: string; order: number }[]) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error('Unauthorized');
-
-  try {
-    await sql.begin(async (sql) => {
-      for (const book of books) {
-        await sql`
-          UPDATE book
-          SET "order" = ${book.order}
-          WHERE id = ${book.id} AND user_id = ${session.user.id}`;
-      }
-    });
+      SET "order" = moved."order"
+      FROM jsonb_to_recordset(${sql.json(books)}) AS moved(id text, "order" int)
+      WHERE book.id::text = moved.id
+        AND book.user_id = ${session.user.id}
+        AND book.deleted_at IS NULL`;
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to update books order.');
