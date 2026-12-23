@@ -20,6 +20,11 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Who can sign in
+
+Set `ALLOWED_EMAILS` to your Google address (or several, separated by commas) to
+let only those accounts sign in. Without it, any Google account can.
+
 ## Database migrations
 
 SQL migrations live in `db/migrations/` and are run by hand, in order, against the
@@ -33,11 +38,15 @@ psql "$POSTGRES_URL" -f db/migrations/001_add_book_details.sql
 psql "$POSTGRES_URL" -f db/migrations/002_add_book_cover.sql
 psql "$POSTGRES_URL" -f db/migrations/003_published_year.sql
 psql "$POSTGRES_URL" -f db/migrations/004_in_series.sql
+psql "$POSTGRES_URL" -f db/migrations/005_soft_delete.sql
 ```
 
 These add `pages`, `published_year`, `language`, `cover` and `details_fetched_at` to
 `book`. New books get these from Open Library when they are added with an ISBN;
 existing books are looked up in the background after the next page load and show their details from the load after that.
+
+`005_soft_delete.sql` adds `deleted_at`, which removing a book now sets. Run it before
+deploying the code that uses it.
 
 ## Learn More
 

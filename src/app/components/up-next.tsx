@@ -64,7 +64,11 @@ const UpNext = ({ books, nextBook, onShowMyOrder }: UpNextProps) => {
       }
     }
 
-    reorderBooks(updates);
+    reorderBooks(updates)
+      .catch(() => false)
+      .then((saved) => {
+        if (!saved) showNotification("Couldn't save the pick. Try again.", 'error');
+      });
   }
 
   // Picking a book takes it off the list, with Undo in case of a mis-tap.

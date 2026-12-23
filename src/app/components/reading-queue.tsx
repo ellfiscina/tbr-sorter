@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 
+import { useNotification } from '@/contexts/notification-context';
 import { reorderBooks } from '@/lib/actions';
 import { SORT_OPTIONS, SortOption, sortBooks } from '@/lib/sortBooks';
 import { Book } from '@/lib/types';
@@ -15,6 +16,7 @@ import UpNext from './up-next';
 const ReadingQueue = ({ books }: { books: Book[] }) => {
   const [sort, setSort] = useState<SortOption>('custom');
   const isCustomOrder = sort === 'custom';
+  const { showNotification } = useNotification();
 
   const shownBooks = useMemo(() => sortBooks(books, sort), [books, sort]);
   // Memoized so the list only resets its drag state when the books or sort change.
@@ -24,12 +26,14 @@ const ReadingQueue = ({ books }: { books: Book[] }) => {
   // book. Renumber the whole list 1, 2, 3, ... so no two books ever share a
   // position (this also repairs any duplicates saved earlier).
   const saveQueueOrder = useCallback(
-    (reordered: Book[]) => {
-      reorderBooks(
+    async (reordered: Book[]) => {
+      const saved = await reorderBooks(
         [books[0], ...reordered].map((book, i) => ({ id: book.id, order: i + 1 }))
-      );
+      ).catch(() => false);
+      if (!saved) showNotification("Couldn't save the new order. Try again.", 'error');
+      return saved;
     },
-    [books]
+    [books, showNotification]
   );
 
   const upNext = (
